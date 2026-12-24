@@ -7,6 +7,7 @@ Hier steht, wie du die Funktionen des Bots in Slack benutzt.
 | [Rechnung einreichen](#rechnung-einreichen) | alle Mitglieder | Ausgaben für den Verein mit Beleg einreichen |
 | [Stammdaten ändern](#stammdaten-aendern) | alle Mitglieder | Name, E-Mail, Telefonnummer oder Adresse in deinen Mitgliedsdaten ändern |
 | [Kontodaten ändern](#kontodaten-aendern) | alle Mitglieder | Neues SEPA-Mandat für den Mitgliedsbeitrag digital unterschreiben |
+| [Arbeitsstunden](#arbeitsstunden) | alle Mitglieder | Geleistete Arbeitsstunden erfassen und anzeigen |
 | [Coaching-Vertrag](#coaching-vertrag) | Vereinscoaches | Coaching-Vertrag in Slack ausfüllen und digital unterschreiben lassen |
 | [Eigene Workflows](#eigene-workflows) | alle Mitglieder | Bausteine "Datum formatieren", "URL kodieren" und "Genehmigung einholen" in eigenen Slack-Workflows verwenden |
 
@@ -84,6 +85,33 @@ Du hast ein neues Konto und der Mitgliedsbeitrag soll ab einem bestimmten Datum 
 
 - **Falsche oder fehlende E-Mail-Adresse:** Das Formular geht aus Sicherheitsgründen immer nur an die Adresse aus deinen Mitgliedsdaten. Ist sie falsch oder fehlt, zuerst mit [Stammdaten ändern](#stammdaten-aendern) die E-Mail-Adresse ändern. Sobald das genehmigt ist, den Workflow erneut starten.
 - **Keine E-Mail bekommen?** Spam-Ordner prüfen. Konnte das Formular nicht verschickt werden, bekommst du vom Bot eine Nachricht in Slack.
+- **Abbrechen:** Schließt du das Popup, wird nichts verschickt.
+
+## Arbeitsstunden {#arbeitsstunden}
+
+Jedes Mitglied leistet pro Jahr Arbeitsstunden für den Verein. Mit dem Workflow **Arbeitsstunden erfassen** trägst du einen Arbeitseinsatz ein, der Vorstand gibt ihn frei. Mit **Arbeitsstunden anzeigen** siehst du, wie viele Stunden du schon geleistet hast und wie viele noch offen sind.
+
+### Erfassen {#arbeitsstunden-erfassen}
+
+1. Den Link zum Workflow **Arbeitsstunden erfassen** in Slack öffnen und starten.
+2. Im Popup ausfüllen:
+   - **Tätigkeit:** kurz, was du gemacht hast, z. B. "Hallenputz"
+   - **Datum des Arbeitseinsatzes:** ist mit heute vorbelegt. Erlaubt sind Daten bis höchstens drei Monate zurück, nicht in der Zukunft
+   - **Stunden:** z. B. `2` oder `1,5`
+3. **Einreichen.** Stimmt etwas nicht, steht der Hinweis direkt am Feld.
+4. Der Vorstand **gibt den Einsatz frei** oder **lehnt ihn ab**, du bekommst in beiden Fällen eine Nachricht vom Bot. Erst nach der Freigabe zählen die Stunden.
+
+### Anzeigen {#arbeitsstunden-anzeigen}
+
+1. Den Link zum Workflow **Arbeitsstunden anzeigen** öffnen und starten.
+2. Jahr wählen und ankreuzen, ob du die **Details** sehen willst.
+3. Der Bot schickt dir eine Nachricht mit deinen geleisteten und offenen Stunden. Mit Details steht darunter eine Tabelle mit allen Einsätzen des Jahres (Datum, Stunden, Tätigkeit).
+
+### Gut zu wissen {#arbeitsstunden-gut-zu-wissen}
+
+- **"Du bist noch nicht als Mitglied im Slack-Bot registriert":** Der Bot hat versucht, dein Slack-Konto über deine E-Mail-Adresse mit deinen Mitgliedsdaten zu verknüpfen, und keine passende gefunden. Melde dich beim Vorstand.
+- **"Die Tabelle berechnet die Stunden noch":** Einfach ein paar Minuten später noch einmal versuchen.
+- Hast du dein Soll erfüllt, stehen bei den offenen Stunden 0.
 - **Abbrechen:** Schließt du das Popup, wird nichts verschickt.
 
 ## Coaching-Vertrag {#coaching-vertrag}

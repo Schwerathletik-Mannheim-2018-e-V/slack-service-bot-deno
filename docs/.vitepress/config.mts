@@ -78,6 +78,10 @@ export default defineConfig({
               link: "/anleitung/mitglieder#kontodaten-aendern",
             },
             {
+              text: "Arbeitsstunden",
+              link: "/anleitung/mitglieder#arbeitsstunden",
+            },
+            {
               text: "Coaching-Vertrag",
               link: "/anleitung/mitglieder#coaching-vertrag",
             },
@@ -116,6 +120,10 @@ export default defineConfig({
             {
               text: "Kontodaten ändern",
               link: "/anleitung/admins#kontodaten-aendern",
+            },
+            {
+              text: "Arbeitsstunden",
+              link: "/anleitung/admins#arbeitsstunden",
             },
             {
               text: "Neues Mitglied",

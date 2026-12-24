@@ -8,7 +8,7 @@ Alles rund um Installation, Betrieb und Entwicklung des Bots.
 | [Umgebungen & Secrets](./umgebungen) | Entwickler:innen | Test- und Prod-Umgebung, Env-Dateien, Codespaces-Secrets |
 | [Freigabe von Schritten](./freigaben) | Admins, Entwickler:innen | Wer welche Workflow-Schritte im Workflow Builder sieht |
 | [Referenz Workflow-Schritte](./referenz) | Entwickler:innen | Alle Schritte mit Ein- und Ausgaben, `callback_id` und Abhängigkeiten |
-| [Aufbau der Google Sheets](./sheets) | Admins, Entwickler:innen | Spalten und Formate der Stammdaten |
+| [Aufbau der Google Sheets](./sheets) | Admins, Entwickler:innen | Spalten und Formate von Stammdaten und Arbeitsstunden, neues Jahr |
 
 ## Architektur
 

@@ -313,6 +313,83 @@ Normalisiert und prüft IBAN (Format und Prüfziffer nach ISO 13616) und BIC und
 | `firstname` | `string` | Vorname laut Stammdaten |
 | `lastname` | `string` | Nachname laut Stammdaten |
 
+## Arbeitsstunden
+
+Quellcode: `src/work_hours/`, Zugriff auf das Sheet über `src/work_hours/lib/work_hours_sheet.ts`. Die Arbeitsstunden liegen im Stammdaten-Sheet (gleiche Umgebungsvariablen wie [Stammdaten](#stammdaten)), pro Jahr in zwei Tabellenblättern:
+
+| Tabellenblatt | Bis 2026 | Ab 2027 |
+| --- | --- | --- |
+| `Arbeitseinsätze <Jahr>` | Datum, Name, Tätigkeit, Stunden | Datum, **ID**, Name, Tätigkeit, Stunden |
+| `Summe Stunden <Jahr>` | Name, Zu leisten, Geleistet, Differenz, … | **ID**, Name, Zu leisten, Geleistet, Differenz, … |
+
+Bis 2026 werden die Zeilen eines Mitglieds über den Namen ("Vorname Nachname") gefunden, ab 2027 über die ID. Der Name in den 2027er-Blättern dient nur der Übersicht, eine Namensänderung verliert also keine Stunden mehr. In "Summe Stunden" wird die Zeile über die erste Spalte gesucht, nicht über ihre Position.
+
+**Neues Jahr:** Fehlen die Blätter eines Jahres, werden sie aus dem Vorjahr kopiert: in "Arbeitseinsätze" werden alle Zeilen unter der Kopfzeile geleert, in "Summe Stunden" wird das Jahr in die Zelle rechts neben "Jahr" (Zeile 1) geschrieben. Die Kopie bekommt erst ihren endgültigen Namen, wenn sie fertig ist. Legen zwei Läufe gleichzeitig dasselbe Jahr an, löscht der langsamere seine Kopie wieder. Ausnahme: **2027** wird nie kopiert, weil sich der Aufbau ändert. Die beiden 2027er-Blätter müssen von Hand angelegt werden, sonst schlagen Speichern und Anzeigen für 2027 fehl.
+
+Spalten und Formate beider Blätter: [Aufbau der Google Sheets](./sheets#arbeitseinsaetze).
+
+### Arbeitsstunden erfassen
+
+`callback_id`: `work_hours_record_popup`
+
+Öffnet ein Modal mit Tätigkeit (max. 200 Zeichen), Datum (vorbelegt mit heute, Europe/Berlin) und Stunden. Die Function bleibt offen (`completed: false`), bis das Modal abgeschickt wird. Beim Absenden wird im Modal geprüft:
+
+- Tätigkeit nicht leer
+- Datum nicht in der Zukunft und höchstens 3 Monate zurück (gleicher Tag drei Monate früher, bei kürzeren Monaten der Monatsletzte)
+- Stunden eine Zahl größer 0, `1,5` und `1.5` sind erlaubt
+
+Die Function speichert nichts, das übernehmen [Genehmigung einholen](#genehmigung-einholen) und [Arbeitsstunden speichern](#arbeitsstunden-speichern). Schließen des Modals beendet sie mit "Arbeitsstunden erfassen abgebrochen".
+
+| Eingabe | Typ | Beschreibung |
+| --- | --- | --- |
+| `interactivity` **\*** | `slack#/types/interactivity` | Interaktion, die den Workflow gestartet hat |
+
+| Ausgabe | Typ | Beschreibung |
+| --- | --- | --- |
+| `user` | `slack#/types/user_id` | Wer die Stunden erfasst hat |
+| `date` | `slack#/types/date` | Datum des Arbeitseinsatzes |
+| `hours` | `number` | Stunden |
+| `description` | `string` | Tätigkeit, ohne Leerzeichen am Rand |
+
+### Arbeitsstunden speichern
+
+`callback_id`: `work_hours_save`
+
+Hängt eine Zeile an `Arbeitseinsätze <Jahr des Datums>` an und legt die Blätter des Jahres bei Bedarf an (siehe oben). Datum als Datum, Stunden als Zahl, Tätigkeit als Text. Endet mit Fehler, wenn das Mitglied nicht registriert ist oder die Stunden nicht größer 0 sind.
+
+| Eingabe | Typ | Beschreibung |
+| --- | --- | --- |
+| `user` **\*** | `slack#/types/user_id` | Mitglied |
+| `date` **\*** | `slack#/types/date` | Datum des Arbeitseinsatzes |
+| `hours` **\*** | `number` | Stunden |
+| `description` **\*** | `string` | Tätigkeit |
+
+Keine Ausgaben.
+
+### Arbeitsstunden anzeigen
+
+`callback_id`: `work_hours_show`
+
+Schickt dem Mitglied eine DM: "Du hast &lt;Jahr&gt; bereits X Arbeitsstunden geleistet. Du musst noch Y Stunden leisten." Mit `details` folgen alle Einsätze des Jahres als Tabelle (Datum, Stunden, Tätigkeit). Eine Tabelle fasst höchstens 99 Einsätze, darüber steht ein Hinweis. Der Schritt verschickt die Nachricht selbst, weil sich ein Tabellen-Block nicht an "Nachricht senden" weitergeben lässt.
+
+- Erlaubt sind die Jahre 2022 bis zum aktuellen Jahr. Nur für das aktuelle Jahr werden fehlende Blätter angelegt (z. B. beim ersten Abruf im Januar), für frühere Jahre ohne Blätter gibt es eine Fehlermeldung.
+- Zeigt "Summe Stunden" bei Geleistet oder Differenz noch "Wird geladen...", liest der Schritt bis zu 5-mal im Abstand von 2 Sekunden neu und bricht dann mit "bitte in ein paar Minuten erneut versuchen" ab.
+- Eine negative Differenz wird als 0 offene Stunden angezeigt.
+- Bei jedem Fehler bekommt das Mitglied die Fehlermeldung als DM, und die Function endet mit Fehler.
+
+| Eingabe | Typ | Beschreibung |
+| --- | --- | --- |
+| `user` **\*** | `slack#/types/user_id` | Mitglied, bekommt die DM |
+| `year` | `number` | Jahr, leer = aktuelles Jahr |
+| `details` | `string` | Einsätze als Tabelle mitschicken. Gedacht für eine Checkbox aus einem Formular: angehakt kommt ihr Label an (z. B. "Details") und zeigt die Tabelle. Leer = nur die Summe |
+
+| Ausgabe | Typ | Beschreibung |
+| --- | --- | --- |
+| `workedHours` | `number` | Geleistete Stunden |
+| `remainingHours` | `number` | Offene Stunden, 0 wenn das Soll erfüllt ist |
+
+Bot-Scopes: `chat:write`.
+
 ## Google Drive
 
 Quellcode: `src/google_drive/`
