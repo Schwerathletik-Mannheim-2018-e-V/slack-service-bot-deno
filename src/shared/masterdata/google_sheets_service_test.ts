@@ -2,18 +2,11 @@ import { assertEquals } from "@std/assert";
 import { stubFetch } from "../testing/fetch_stub.ts";
 import { createTestGoogleServiceAccountEnv } from "../testing/test_google_key.ts";
 import {
-  convertNumberToColumn,
   createGoogleSheetsMasterdataService,
   formatGermanDate,
   parseGermanDate,
 } from "./google_sheets_service.ts";
 import { buildVCard } from "./util.ts";
-
-Deno.test("convertNumberToColumn maps 1-based column numbers to letters", () => {
-  assertEquals(convertNumberToColumn(1), "A");
-  assertEquals(convertNumberToColumn(2), "B");
-  assertEquals(convertNumberToColumn(16), "P");
-});
 
 Deno.test("parseGermanDate reads a DD.MM.YYYY string into the matching Date", () => {
   const date = parseGermanDate("28.07.2026");
@@ -104,7 +97,7 @@ Deno.test("getUserContactCardFromId attaches the user's vCard", async () => {
   }
 });
 
-Deno.test("saveLeaveDate writes the leave date column for the resolved row", async () => {
+Deno.test("saveLeaveDate writes the leave date as a real date (RAW) for the resolved row", async () => {
   const env = await createTestGoogleServiceAccountEnv();
   const stub = stubFetch({
     responses: {
@@ -121,8 +114,10 @@ Deno.test("saveLeaveDate writes the leave date column for the resolved row", asy
     assertEquals(updateCall?.url.includes("Allg%20Daten"), true);
     // leaveDate is column E (5th), row 6 (id 5 + header)
     assertEquals(updateCall?.url.includes("E6"), true);
+    assertEquals(updateCall?.url.includes("valueInputOption=RAW"), true);
+    // 01.09.2026 as Sheets date serial number
     // deno-lint-ignore no-explicit-any
-    assertEquals((updateCall?.body as any).values, [["01.09.2026"]]);
+    assertEquals((updateCall?.body as any).values, [[46266]]);
   } finally {
     stub.restore();
   }

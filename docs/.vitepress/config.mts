@@ -142,6 +142,7 @@ export default defineConfig({
             { text: "Umgebungen & Secrets", link: "/technik/umgebungen" },
             { text: "Freigabe von Schritten", link: "/technik/freigaben" },
             { text: "Referenz Workflow-Schritte", link: "/technik/referenz" },
+            { text: "Aufbau der Google Sheets", link: "/technik/sheets" },
           ],
         },
       ],

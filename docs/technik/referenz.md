@@ -128,11 +128,18 @@ Quellcode: `src/masterdata/`, Zugriff auf die Stammdaten über `src/shared/maste
 
 Umgebungsvariablen für alle Schritte: `GOOGLE_SERVICE_ACC_EMAIL`, `GOOGLE_SERVICE_ACC_PRIVATE_KEY`, `SPREADSHEET_ID_MASTERDATA`. Der Service Account braucht Bearbeitungsrechte auf das Sheet.
 
+**Schreiben ins Sheet** (`src/shared/google_sheets.ts`): Werte werden mit `RAW` geschrieben, Sheets interpretiert also nichts. Eine Eingabe wie `=IMPORTRANGE(…)` landet als Text in der Zelle, `+49…` und `0621…` bleiben unverändert, ein `'` zum Escapen ist nicht nötig. Welcher Typ in der Zelle landet, bestimmt der Code: Spalten und Formate aller Tabellenblätter: [Aufbau der Google Sheets](./sheets).
+
+- Text → Text, auch PLZ, Hausnummer und Telefonnummer
+- Zahl → Zahl, z. B. Stunden
+- Datum → echtes Datum (Seriennummer). Datumsangaben werden vorher geprüft (`TT.MM.JJJJ` oder `JJJJ-MM-TT`), ein ungültiges Datum bricht den Schritt ab, bevor etwas geschrieben wird. Die Zielspalten müssen als Datum `TT.MM.JJJJ` formatiert sein, sonst zeigt die Zelle die Seriennummer an, und die Schritte lesen Datumsangaben in diesem Format zurück.
+- Formel → nur, wenn der Code sie ausdrücklich als `formula(…)` übergibt. Die Zeile wird dann mit `USER_ENTERED` geschrieben, alle anderen Texte darin bekommen ein `'` vorangestellt (Sheets speichert es nicht mit).
+
 ### Austrittsdatum setzen
 
 `callback_id`: `masterdata_set_leave_date`
 
-Schreibt das Austrittsdatum (als `DD.MM.YYYY`) in die Zeile des Mitglieds in "Allg Daten".
+Schreibt das Austrittsdatum als Datum in die Zeile des Mitglieds in "Allg Daten".
 
 | Eingabe | Typ | Beschreibung |
 | --- | --- | --- |
@@ -171,7 +178,7 @@ Die Felder sind in `src/shared/masterdata/schema.ts` definiert und werden von be
 
 `callback_id`: `masterdata_apply_changes`
 
-Schreibt jedes nicht leere Feld in die Zeile des Mitglieds in "Allg Daten". `slackId` dient nur zum Finden der Zeile und wird nicht geschrieben. Eine Telefonnummer `+…` bekommt ein `'` davor, damit Sheets sie nicht als Formel liest. Ist das Mitglied nicht in den Stammdaten, endet die Function mit Fehler.
+Schreibt jedes nicht leere Feld in die Zeile des Mitglieds in "Allg Daten". `slackId` dient nur zum Finden der Zeile und wird nicht geschrieben. Alle Felder werden als Text geschrieben (siehe **Schreiben ins Sheet** oben). Ist das Mitglied nicht in den Stammdaten, endet die Function mit Fehler.
 
 | Eingabe | Typ | Beschreibung |
 | --- | --- | --- |
@@ -184,11 +191,11 @@ Keine Ausgaben.
 
 `callback_id`: `masterdata_save_new_member`
 
-Nachfolger des Schritts `saveNewMember` im Legacy-Bot, mit identischen Ein- und Ausgaben (Namen, Titel, Typen, Pflichtfelder). Alle Eingaben sind `string`, weil sie direkt aus Webhook-Variablen kommen, und werden unverändert übernommen. Auch die Datumsfelder werden nicht umgewandelt.
+Nachfolger des Schritts `saveNewMember` im Legacy-Bot, mit identischen Ein- und Ausgaben (Namen, Titel, Typen, Pflichtfelder). Alle Eingaben sind `string`, weil sie direkt aus Webhook-Variablen kommen. Die Datumsfelder (`joinedDate`, `birthday`, `signingDate`) werden als echtes Datum geschrieben und müssen `TT.MM.JJJJ` oder `JJJJ-MM-TT` sein, alles andere als Text.
 
 Ablauf:
 
-1. `saveNewMember`: Die neue Zeile ist die Anzahl belegter Zellen in der ID-Spalte von "Allg Daten" + 1. Alle Felder werden einzeln (`USER_ENTERED`) in "Allg Daten" bzw. "SEPA Daten" geschrieben. Telefonnummer ohne Leerzeichen und mit `'` vor `+`. Ist `accountOwner` gleich dem eigenen Namen, wird er geleert. Danach liest die Function die Formelfelder aus "SEPA Daten" zurück.
+1. `saveNewMember`: Die neue Zeile ist die Anzahl belegter Zellen in der ID-Spalte von "Allg Daten" + 1. Alle Felder werden einzeln in "Allg Daten" bzw. "SEPA Daten" geschrieben, erst nachdem alle Datumsfelder geprüft sind. Telefonnummer ohne Leerzeichen. Ist `accountOwner` gleich dem eigenen Namen, wird er geleert. Danach liest die Function die Formelfelder aus "SEPA Daten" zurück.
 2. Erst nach erfolgreichem Speichern: vCard (`Vorname Nachname.vcf`) per `files.getUploadURLExternal` → Upload → `files.completeUploadExternal` in `adminChannel`. Der Link entsteht über `files.info` (`shares.public` oder `shares.private`) und `chat.getPermalink`. Meldet Slack den Share noch nicht, bleibt der Link leer.
 3. Fehlen Mandatsreferenz oder Beträge, endet die Function mit Fehler. Das Mitglied ist dann bereits gespeichert.
 

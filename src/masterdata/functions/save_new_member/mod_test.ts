@@ -102,7 +102,7 @@ Deno.test("saves the new member, uploads the vCard, and returns SEPA + contact c
   }
 });
 
-Deno.test("writes the date fields to the sheet unchanged, like the legacy step", async () => {
+Deno.test("writes dates as real dates and everything else as uninterpreted text", async () => {
   const env = await testEnv();
   const stub = stubHappyPath();
 
@@ -114,10 +114,18 @@ Deno.test("writes the date fields to the sheet unchanged, like the legacy step",
     );
     const writtenValues = writeCalls.map((call) =>
       // deno-lint-ignore no-explicit-any
-      String((call.body as any).values[0][0])
+      (call.body as any).values[0][0]
     );
-    assertEquals(writtenValues.includes("01.01.2026"), true);
-    assertEquals(writtenValues.includes("15.03.1990"), true);
+    assertEquals(
+      writeCalls.every((call) => call.url.includes("valueInputOption=RAW")),
+      true,
+    );
+    // 01.01.2026 and 15.03.1990 as Sheets date serial numbers
+    assertEquals(writtenValues.includes(46023), true);
+    assertEquals(writtenValues.includes(32947), true);
+    // leading zero kept, nothing turned into a number
+    assertEquals(writtenValues.includes("0123456"), true);
+    assertEquals(writtenValues.includes("68159"), true);
   } finally {
     stub.restore();
   }
@@ -195,6 +203,25 @@ Deno.test("doesn't post a contact card when saving the member fails", async () =
       stub.calls.some((call) => call.url.includes("files.")),
       false,
     );
+  } finally {
+    stub.restore();
+  }
+});
+
+Deno.test("an invalid date fails before anything is written", async () => {
+  const env = await testEnv();
+  const stub = stubHappyPath();
+
+  try {
+    const result = await handler(
+      createContext({
+        inputs: { ...baseInputs, birthday: "31.02.1990" },
+        env,
+      }),
+    );
+
+    assertEquals(typeof result.error, "string");
+    assertEquals(stub.calls.some((call) => call.method === "PUT"), false);
   } finally {
     stub.restore();
   }

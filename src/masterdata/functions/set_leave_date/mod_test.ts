@@ -7,7 +7,7 @@ import handler from "./mod.ts";
 
 const { createContext } = SlackFunctionTester(SetLeaveDateFunction);
 
-Deno.test("resolves the user by slack id and writes the German-formatted leave date", async () => {
+Deno.test("resolves the user by slack id and writes the leave date as a real date", async () => {
   const env = {
     ...(await createTestGoogleServiceAccountEnv()),
     SPREADSHEET_ID_MASTERDATA: "SHEET_ID",
@@ -58,8 +58,10 @@ Deno.test("resolves the user by slack id and writes the German-formatted leave d
     const updateCall = stub.calls.find((call) => call.method === "PUT");
     // resolved user's id is 5 (from the sheet row), so the target row is 5+1
     assertEquals(updateCall?.url.includes("E6"), true);
+    assertEquals(updateCall?.url.includes("valueInputOption=RAW"), true);
+    // 01.09.2026 as Sheets date serial number
     // deno-lint-ignore no-explicit-any
-    assertEquals((updateCall?.body as any).values, [["01.09.2026"]]);
+    assertEquals((updateCall?.body as any).values, [[46266]]);
   } finally {
     stub.restore();
   }

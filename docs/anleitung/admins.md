@@ -367,7 +367,7 @@ Ein- und Ausgaben sind genau wie beim gleichnamigen Schritt des Legacy-Bots. Bei
 
 | Eingabe | Wert |
 | --- | --- |
-| *Beitrittsdatum*, *Geburtstag*, *Datum der Unterschrift* | aus dem Webhook. Werden unverändert ins Sheet geschrieben |
+| *Beitrittsdatum*, *Geburtstag*, *Datum der Unterschrift* | aus dem Webhook, als `TT.MM.JJJJ` oder `JJJJ-MM-TT`. Werden als echtes Datum ins Sheet geschrieben, ein anderes Format bricht den Schritt ab, bevor etwas gespeichert ist |
 | *Vorname*, *Nachname*, *E-Mail*, *Telefonnummer* | aus dem Webhook |
 | *Straße*, *Hausnummer*, *Postleitzahl*, *Wohnort* | aus dem Webhook |
 | *Geschlecht*, *Art der Mitgliedschaft* | aus dem Webhook |
