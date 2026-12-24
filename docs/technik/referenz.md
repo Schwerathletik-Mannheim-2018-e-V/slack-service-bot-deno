@@ -135,6 +135,31 @@ Umgebungsvariablen für alle Schritte: `GOOGLE_SERVICE_ACC_EMAIL`, `GOOGLE_SERVI
 - Datum → echtes Datum (Seriennummer). Datumsangaben werden vorher geprüft (`TT.MM.JJJJ` oder `JJJJ-MM-TT`), ein ungültiges Datum bricht den Schritt ab, bevor etwas geschrieben wird. Die Zielspalten müssen als Datum `TT.MM.JJJJ` formatiert sein, sonst zeigt die Zelle die Seriennummer an, und die Schritte lesen Datumsangaben in diesem Format zurück.
 - Formel → nur, wenn der Code sie ausdrücklich als `formula(…)` übergibt. Die Zeile wird dann mit `USER_ENTERED` geschrieben, alle anderen Texte darin bekommen ein `'` vorangestellt (Sheets speichert es nicht mit).
 
+### Mitglied prüfen
+
+`callback_id`: `masterdata_verify_member`
+
+Gedacht als erster Schritt in Workflows, die ein registriertes Mitglied brauchen (z. B. Arbeitsstunden). Sucht das Mitglied über die Slack-ID in "Allg Daten":
+
+1. Gefunden: Ausgaben setzen, fertig.
+2. Nicht gefunden: E-Mail aus dem Slack-Profil (`users.info`) holen und in "Allg Daten" suchen, ohne Groß-/Kleinschreibung und Leerzeichen am Rand. Verknüpft wird nur, wenn das Mitglied **noch keine Slack-ID** hat und **nicht ausgetreten** ist (kein Austrittsdatum oder eins ab heute). Dann wird die Slack-ID gespeichert und `adminChannel` bekommt "Neuer User automatisch registriert: …". Schlägt diese Meldung fehl (z. B. privater Channel ohne Bot), läuft der Workflow trotzdem weiter.
+3. Sonst: DM an den User, dass er sich zum Registrieren an den Vorstand wenden soll, und die Function endet mit Fehler.
+
+Das ist die Absicherung zur automatischen Registrierung bei `team_join` im Legacy-Bot, die weiterhin aktiv ist.
+
+| Eingabe | Typ | Beschreibung |
+| --- | --- | --- |
+| `user` **\*** | `slack#/types/user_id` | User, der geprüft wird, i. d. R. die Person, die den Workflow gestartet hat |
+| `adminChannel` **\*** | `slack#/types/channel_id` | Channel für die Meldung über eine automatische Registrierung |
+
+| Ausgabe | Typ | Beschreibung |
+| --- | --- | --- |
+| `memberId` | `number` | ID des Mitglieds (= Zeile in "Allg Daten" ohne Kopfzeile) |
+| `firstname` | `string` | Vorname laut Stammdaten |
+| `lastname` | `string` | Nachname laut Stammdaten |
+
+Bot-Scopes: `users:read`, `users:read.email`, `chat:write`.
+
 ### Austrittsdatum setzen
 
 `callback_id`: `masterdata_set_leave_date`

@@ -22,6 +22,7 @@ Die Freigabe betrifft nur das **Bauen** von Workflows. Einen fertigen Workflow, 
 | Kontodaten speichern | `masterdata_save_bank_details` | App-Inhaber:innen |
 | Datei zu Google Drive hochladen | `google_drive_upload_file` | App-Inhaber:innen |
 | Genehmigung einholen | `shared_approver` | alle Mitglieder |
+| Mitglied prüfen | `masterdata_verify_member` | App-Inhaber:innen |
 
 ::: warning
 Functions mit Zugriff auf Vereinsdaten oder externe Konten (Stammdaten, Google Drive, DocuSeal) nicht für alle freigeben, sondern bei den App-Inhaber:innen belassen. Der Drive-Upload z. B. kann in jeden Ordner schreiben, der für den Service Account freigegeben ist.

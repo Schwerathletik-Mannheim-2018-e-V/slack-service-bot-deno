@@ -231,6 +231,18 @@ export function createGoogleSheetsMasterdataService(
     );
   }
 
+  async function linkSlackIdByEmail(
+    email: string,
+    slackId: string,
+  ): Promise<User | undefined> {
+    const user = await getUserFromEmail(email);
+    // never take over a link that exists already, e.g. from a second account
+    if (!user || user.slackId || !isActive(user)) return undefined;
+
+    await saveSlackId(user.id, slackId);
+    return { ...user, slackId };
+  }
+
   async function saveLeaveDate(
     ids: UserIds,
     leaveDate: string,
@@ -360,6 +372,7 @@ export function createGoogleSheetsMasterdataService(
     isUserRegistered,
     getAllActiveUsers,
     saveSlackId,
+    linkSlackIdByEmail,
     saveLeaveDate,
     saveNewMember,
     saveBankDetails,

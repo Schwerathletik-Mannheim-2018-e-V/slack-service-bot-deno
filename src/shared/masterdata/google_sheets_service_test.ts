@@ -122,3 +122,72 @@ Deno.test("saveLeaveDate writes the leave date as a real date (RAW) for the reso
     stub.restore();
   }
 });
+
+function memberRow(
+  fields: { email: string; slackId?: string; leaveDate?: string },
+): string[] {
+  const row = Array(16).fill("");
+  row[0] = "1";
+  row[1] = "Max";
+  row[2] = "Mustermann";
+  row[4] = fields.leaveDate ?? "";
+  row[9] = fields.email;
+  row[15] = fields.slackId ?? "";
+  return row;
+}
+
+Deno.test("linkSlackIdByEmail matches the email case-insensitively and saves the slack id", async () => {
+  const env = await createTestGoogleServiceAccountEnv();
+  const stub = stubFetch({
+    responses: {
+      "oauth2.googleapis.com/token": { access_token: "t" },
+      "sheets.googleapis.com": {
+        values: [["header"], memberRow({ email: " Max@Example.com" })],
+      },
+    },
+  });
+
+  try {
+    const service = createGoogleSheetsMasterdataService(env, "SHEET_ID");
+    const user = await service.linkSlackIdByEmail("max@example.com", "U_NEW");
+
+    assertEquals(user?.slackId, "U_NEW");
+    const updateCall = stub.calls.find((call) => call.method === "PUT");
+    // slackId is column P, row 2 (id 1 + header)
+    assertEquals(updateCall?.url.includes("P2"), true);
+    // deno-lint-ignore no-explicit-any
+    assertEquals((updateCall?.body as any).values, [["U_NEW"]]);
+  } finally {
+    stub.restore();
+  }
+});
+
+for (
+  const [name, row] of [
+    ["already linked", memberRow({ email: "max@example.com", slackId: "U1" })],
+    ["left", memberRow({ email: "max@example.com", leaveDate: "01.01.2020" })],
+  ] as const
+) {
+  Deno.test(`linkSlackIdByEmail never links a member that is ${name}`, async () => {
+    const env = await createTestGoogleServiceAccountEnv();
+    const stub = stubFetch({
+      responses: {
+        "oauth2.googleapis.com/token": { access_token: "t" },
+        "sheets.googleapis.com": { values: [["header"], row] },
+      },
+    });
+
+    try {
+      const service = createGoogleSheetsMasterdataService(env, "SHEET_ID");
+      const user = await service.linkSlackIdByEmail(
+        "max@example.com",
+        "U_NEW",
+      );
+
+      assertEquals(user, undefined);
+      assertEquals(stub.calls.some((call) => call.method === "PUT"), false);
+    } finally {
+      stub.restore();
+    }
+  });
+}

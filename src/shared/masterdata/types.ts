@@ -134,6 +134,12 @@ export interface MasterdataService {
   isUserRegistered(ids: UserIds): Promise<boolean>;
   getAllActiveUsers(): Promise<User[]>;
   saveSlackId(id: number, slackId: string): Promise<void>;
+  /**
+   * Links the Slack ID to the active member with this email (compared
+   * case-insensitively), but only if that member has no Slack ID yet.
+   * Returns the linked member, undefined if nothing was linked.
+   */
+  linkSlackIdByEmail(email: string, slackId: string): Promise<User | undefined>;
   saveLeaveDate(ids: UserIds, leaveDate: string): Promise<void>;
   saveNewMember(details: UserJoiningDetails): Promise<UserJoiningReturn>;
   /** Returns the member the details were saved for */
