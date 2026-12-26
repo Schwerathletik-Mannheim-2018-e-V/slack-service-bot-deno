@@ -126,6 +126,8 @@ Keine Umgebungsvariablen. Bot-Scopes: `chat:write`.
 
 Quellcode: `src/masterdata/`, Zugriff auf die Stammdaten über `src/shared/masterdata/`. Die Stammdaten liegen in einem Google Sheet mit den Tabellenblättern **Allg Daten** (Mitgliedsdaten, eine Zeile pro Mitglied, inkl. Slack-ID) und **SEPA Daten** (Bankdaten, Zeilen parallel zu "Allg Daten"). Das Backend ist hinter dem Interface `MasterdataService` gekapselt; ein Wechsel weg von Google Sheets betrifft nur `src/shared/masterdata/service.ts`.
 
+Hat ein Mitglied nach einem Wiedereintritt mehrere Zeilen mit derselben Slack-ID, verwenden alle Schritte die aktive Zeile (ohne aktive die unterste).
+
 Umgebungsvariablen für alle Schritte: `GOOGLE_SERVICE_ACC_EMAIL`, `GOOGLE_SERVICE_ACC_PRIVATE_KEY`, `SPREADSHEET_ID_MASTERDATA`. Der Service Account braucht Bearbeitungsrechte auf das Sheet.
 
 **Schreiben ins Sheet** (`src/shared/google_sheets.ts`): Werte werden mit `RAW` geschrieben, Sheets interpretiert also nichts. Eine Eingabe wie `=IMPORTRANGE(…)` landet als Text in der Zelle, `+49…` und `0621…` bleiben unverändert, ein `'` zum Escapen ist nicht nötig. Welcher Typ in der Zelle landet, bestimmt der Code: Spalten und Formate aller Tabellenblätter: [Aufbau der Google Sheets](./sheets).
@@ -133,7 +135,6 @@ Umgebungsvariablen für alle Schritte: `GOOGLE_SERVICE_ACC_EMAIL`, `GOOGLE_SERVI
 - Text → Text, auch PLZ, Hausnummer und Telefonnummer
 - Zahl → Zahl, z. B. Stunden
 - Datum → echtes Datum (Seriennummer). Datumsangaben werden vorher geprüft (`TT.MM.JJJJ` oder `JJJJ-MM-TT`), ein ungültiges Datum bricht den Schritt ab, bevor etwas geschrieben wird. Die Zielspalten müssen als Datum `TT.MM.JJJJ` formatiert sein, sonst zeigt die Zelle die Seriennummer an, und die Schritte lesen Datumsangaben in diesem Format zurück.
-- Formel → nur, wenn der Code sie ausdrücklich als `formula(…)` übergibt. Die Zeile wird dann mit `USER_ENTERED` geschrieben, alle anderen Texte darin bekommen ein `'` vorangestellt (Sheets speichert es nicht mit).
 
 ### Mitglied prüfen
 
@@ -141,9 +142,10 @@ Umgebungsvariablen für alle Schritte: `GOOGLE_SERVICE_ACC_EMAIL`, `GOOGLE_SERVI
 
 Gedacht als erster Schritt in Workflows, die ein registriertes Mitglied brauchen (z. B. Arbeitsstunden). Sucht das Mitglied über die Slack-ID in "Allg Daten":
 
-1. Gefunden: Ausgaben setzen, fertig.
-2. Nicht gefunden: E-Mail aus dem Slack-Profil (`users.info`) holen und in "Allg Daten" suchen, ohne Groß-/Kleinschreibung und Leerzeichen am Rand. Verknüpft wird nur, wenn das Mitglied **noch keine Slack-ID** hat und **nicht ausgetreten** ist (kein Austrittsdatum oder eins ab heute). Dann wird die Slack-ID gespeichert und `adminChannel` bekommt "Neuer User automatisch registriert: …". Schlägt diese Meldung fehl (z. B. privater Channel ohne Bot), läuft der Workflow trotzdem weiter.
-3. Sonst: DM an den User, dass er sich zum Registrieren an den Vorstand wenden soll, und die Function endet mit Fehler.
+1. Gefunden und nicht ausgetreten: Ausgaben setzen, fertig.
+2. Nicht gefunden oder ausgetreten (evtl. mit neuer Zeile wieder eingetreten): E-Mail aus dem Slack-Profil (`users.info`) holen und in "Allg Daten" suchen, ohne Groß-/Kleinschreibung und Leerzeichen am Rand. Verknüpft wird nur, wenn das Mitglied **noch keine Slack-ID** hat und **nicht ausgetreten** ist (kein Austrittsdatum oder eins ab heute). Ist das Austrittsdatum nicht lesbar (z. B. eine Zahl, weil der Spalte das Datumsformat fehlt), endet die Function mit einem Fehler, der das Mitglied nennt. Haben mehrere aktive Mitglieder dieselbe E-Mail, wird niemand verknüpft. Bei einem Treffer wird die Slack-ID gespeichert und `adminChannel` bekommt "Neuer User automatisch registriert: …". Schlägt diese Meldung fehl (z. B. privater Channel ohne Bot), läuft der Workflow trotzdem weiter.
+3. Nichts verknüpft, aber in Schritt 1 ein ausgetretenes Mitglied gefunden: Der Workflow läuft mit dessen Daten weiter, Ausgetretene werden nicht abgewiesen.
+4. Sonst: DM an den User, dass er sich zum Registrieren an den Vorstand wenden soll, und die Function endet mit Fehler.
 
 Das ist die Absicherung zur automatischen Registrierung bei `team_join` im Legacy-Bot, die weiterhin aktiv ist.
 

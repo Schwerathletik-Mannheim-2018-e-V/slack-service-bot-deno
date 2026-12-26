@@ -142,3 +142,87 @@ Deno.test("DMs the user to contact the board and fails when no member matches", 
     stub.restore();
   }
 });
+
+Deno.test("a failed Slack lookup is reported as such, not as a missing registration", async () => {
+  const stub = stubFetch({
+    responses: {
+      "oauth2.googleapis.com/token": { access_token: "t" },
+      "sheets.googleapis.com": { values: [["header"], memberRow("")] },
+      "users.info": { ok: false, error: "internal_error" },
+      "chat.postMessage": { ok: true },
+    },
+  });
+
+  try {
+    const result = await handler(
+      createContext({ inputs, env: await testEnv() }),
+    );
+
+    assertEquals(result.error?.includes("internal_error"), true);
+    assertEquals(
+      stub.calls.some((call) => call.url.includes("chat.postMessage")),
+      false,
+    );
+  } finally {
+    stub.restore();
+  }
+});
+
+function leftRow(): string[] {
+  const row = memberRow("U_MEMBER");
+  row[4] = "31.12.2020";
+  return row;
+}
+
+Deno.test("a rejoined member is moved from the old row to the new one", async () => {
+  const newRow = memberRow("");
+  newRow[0] = "8";
+  const stub = stubFetch({
+    responses: {
+      "oauth2.googleapis.com/token": { access_token: "t" },
+      "sheets.googleapis.com": { values: [["header"], leftRow(), newRow] },
+      "users.info": {
+        ok: true,
+        user: { profile: { email: "max@example.com" } },
+      },
+      "chat.postMessage": { ok: true },
+    },
+  });
+
+  try {
+    const result = await handler(
+      createContext({ inputs, env: await testEnv() }),
+    );
+
+    assertEquals(result.outputs?.memberId, 8);
+    const linkCall = stub.calls.find((call) => call.method === "PUT");
+    // id 8 + header
+    assertEquals(linkCall?.url.includes("P9"), true);
+  } finally {
+    stub.restore();
+  }
+});
+
+Deno.test("a member who left but has no new row still passes", async () => {
+  const stub = stubFetch({
+    responses: {
+      "oauth2.googleapis.com/token": { access_token: "t" },
+      "sheets.googleapis.com": { values: [["header"], leftRow()] },
+      "users.info": {
+        ok: true,
+        user: { profile: { email: "max@example.com" } },
+      },
+    },
+  });
+
+  try {
+    const result = await handler(
+      createContext({ inputs, env: await testEnv() }),
+    );
+
+    assertEquals(result.outputs?.memberId, 7);
+    assertEquals(stub.calls.some((call) => call.method === "PUT"), false);
+  } finally {
+    stub.restore();
+  }
+});

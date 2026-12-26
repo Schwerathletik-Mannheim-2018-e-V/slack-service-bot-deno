@@ -226,3 +226,66 @@ Deno.test("an invalid date fails before anything is written", async () => {
     stub.restore();
   }
 });
+
+// the legacy bot turns DocuSeal's YYYY-MM-DD into DD.MM.YYYY before it calls
+// the workflow webhook, both have to end up as the same date
+for (
+  const [name, dates] of [
+    ["DD.MM.YYYY (legacy bot)", {
+      joinedDate: "01.01.2026",
+      birthday: "25.04.1999",
+      signingDate: "02.11.2026",
+    }],
+    ["YYYY-MM-DD (DocuSeal)", {
+      joinedDate: "2026-01-01",
+      birthday: "1999-04-25",
+      signingDate: "2026-11-02",
+    }],
+  ] as const
+) {
+  Deno.test(`accepts webhook dates as ${name}`, async () => {
+    const env = await testEnv();
+    const stub = stubHappyPath();
+
+    try {
+      const result = await handler(
+        createContext({ inputs: { ...baseInputs, ...dates }, env }),
+      );
+
+      assertEquals(result.error, undefined);
+      const written = Object.fromEntries(
+        stub.calls.filter((call) => call.method === "PUT").map((call) => {
+          // deno-lint-ignore no-explicit-any
+          const body = call.body as any;
+          return [body.range, body.values[0][0]];
+        }),
+      );
+      assertEquals(written["'Allg Daten'!D3"], 46023);
+      assertEquals(written["'Allg Daten'!G3"], 36275);
+      assertEquals(written["'SEPA Daten'!I3"], 46328);
+    } finally {
+      stub.restore();
+    }
+  });
+}
+
+Deno.test("an empty webhook date leaves the cell empty", async () => {
+  const env = await testEnv();
+  const stub = stubHappyPath();
+
+  try {
+    const result = await handler(
+      createContext({ inputs: { ...baseInputs, signingDate: "" }, env }),
+    );
+
+    assertEquals(result.error, undefined);
+    const write = stub.calls.find((call) =>
+      // deno-lint-ignore no-explicit-any
+      (call.body as any)?.range === "'SEPA Daten'!I3"
+    );
+    // deno-lint-ignore no-explicit-any
+    assertEquals((write?.body as any).values, [[""]]);
+  } finally {
+    stub.restore();
+  }
+});

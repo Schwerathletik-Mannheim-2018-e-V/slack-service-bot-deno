@@ -4,6 +4,7 @@ import {
   parseSheetDate,
   SheetsClient,
 } from "../google_sheets.ts";
+import { todayInBerlin } from "../util.ts";
 import type {
   ApprovalObject,
   MasterdataService,
@@ -47,19 +48,6 @@ const bankDatenColumns = {
   initialAmount: 11,
 } as const;
 
-export function parseGermanDate(dateString: string): Date {
-  const [day, month, year] = dateString.split(".");
-  return new Date(Number(year), Number(month) - 1, Number(day));
-}
-
-export function formatGermanDate(date: Date): string {
-  const [datePart] = date.toLocaleString("de-DE", {
-    timeZone: "Europe/Berlin",
-  }).split(", ");
-  const [day, month, year] = datePart.split(".");
-  return `${day.padStart(2, "0")}.${month.padStart(2, "0")}.${year}`;
-}
-
 /** Written as real dates, so formulas (e.g. in "SEPA Daten") can use them */
 const dateFields = new Set<string>([
   "joinedDate",
@@ -72,13 +60,23 @@ function toDateCell(value: string): CellValue {
   return value.trim() ? parseSheetDate(value) : "";
 }
 
-/** No leave date, or one that is today or in the future */
+/**
+ * No leave date, or one that is today or in the future. An unreadable one
+ * throws, otherwise the member would silently count as left.
+ */
 function isActive(user: User): boolean {
-  if (!user.leaveDate) return true;
+  if (!user.leaveDate.trim()) return true;
 
-  const today = new Date();
-  return parseGermanDate(user.leaveDate) > today ||
-    user.leaveDate === formatGermanDate(today);
+  let leaveDate: Date;
+  try {
+    leaveDate = parseSheetDate(user.leaveDate);
+  } catch {
+    throw new Error(
+      `Austrittsdatum "${user.leaveDate}" von ${user.firstname} ${user.lastname} ist kein gültiges Datum, bitte die Spalte als Datum TT.MM.JJJJ formatieren`,
+    );
+  }
+
+  return leaveDate >= parseSheetDate(todayInBerlin());
 }
 
 function moveUserLineToObject(userLine: string[]): User {
@@ -98,6 +96,27 @@ function moveUserLineToObject(userLine: string[]): User {
     zip: userLine[allgDatenColumns.zip - 1] ?? "",
     city: userLine[allgDatenColumns.city - 1] ?? "",
   };
+}
+
+/**
+ * Members who left and joined again have several rows: the active one wins,
+ * otherwise the newest.
+ */
+function preferActive(users: User[]): User | undefined {
+  if (users.length <= 1) return users[0];
+  return users.find(isActive) ?? users.at(-1);
+}
+
+function findUserBySlackId(
+  rows: string[][],
+  slackId: string | undefined,
+): User | undefined {
+  if (!slackId) return undefined;
+  return preferActive(
+    rows
+      .filter((row) => row[allgDatenColumns.slackId - 1] === slackId)
+      .map(moveUserLineToObject),
+  );
 }
 
 /**
@@ -124,32 +143,26 @@ export function createGoogleSheetsMasterdataService(
       return moveUserLineToObject(data[id]!);
     }
 
-    if (!slackId) return undefined;
-
-    const user = data.find(
-      (row) => row[allgDatenColumns.slackId - 1] === slackId,
-    );
-    if (!user) return undefined;
-
-    return moveUserLineToObject(user);
+    return findUserBySlackId(data, slackId);
   }
 
-  async function getUserFromEmail(email: string): Promise<User | undefined> {
-    if (!email) return undefined;
+  async function getUsersFromEmail(email: string): Promise<User[]> {
+    if (!email) return [];
 
     const data = await sheets.getCells(spreadsheetId, allgDatenSheetName);
-    if (!data) return undefined;
 
     // addresses are compared the way mail servers treat them in practice
     const normalized = email.trim().toLowerCase();
-    const user = data.find(
-      (row) =>
+    return data
+      .filter((row) =>
         (row[allgDatenColumns.email - 1] ?? "").trim().toLowerCase() ===
-          normalized,
-    );
-    if (!user) return undefined;
+          normalized
+      )
+      .map(moveUserLineToObject);
+  }
 
-    return moveUserLineToObject(user);
+  async function getUserFromEmail(email: string): Promise<User | undefined> {
+    return preferActive(await getUsersFromEmail(email));
   }
 
   async function getUserContactCardFromId(
@@ -160,12 +173,11 @@ export function createGoogleSheetsMasterdataService(
     const data = await sheets.getCells(spreadsheetId, allgDatenSheetName);
     if (!data) return undefined;
 
-    const user = id
-      ? data[id]
-      : data.find((row) => row[allgDatenColumns.slackId - 1] === slackId);
-    if (!user) return undefined;
+    const contactCard = id
+      ? data[id] && moveUserLineToObject(data[id])
+      : findUserBySlackId(data, slackId);
+    if (!contactCard) return undefined;
 
-    const contactCard = moveUserLineToObject(user);
     return { ...contactCard, vCardContent: buildVCard(contactCard) };
   }
 
@@ -235,9 +247,13 @@ export function createGoogleSheetsMasterdataService(
     email: string,
     slackId: string,
   ): Promise<User | undefined> {
-    const user = await getUserFromEmail(email);
+    const [user, ...others] = (await getUsersFromEmail(email)).filter(
+      isActive,
+    );
+    // families may share an address, then nobody knows who this is
+    if (!user || others.length > 0) return undefined;
     // never take over a link that exists already, e.g. from a second account
-    if (!user || user.slackId || !isActive(user)) return undefined;
+    if (user.slackId) return undefined;
 
     await saveSlackId(user.id, slackId);
     return { ...user, slackId };
@@ -300,7 +316,7 @@ export function createGoogleSheetsMasterdataService(
       });
     }
 
-    // all cell updates in one go
+    // cell by cell, so formulas in between are never overwritten
     await Promise.all(
       cells.map(({ range, value }) =>
         sheets.updateCells(spreadsheetId, range, [[value]])
@@ -370,6 +386,7 @@ export function createGoogleSheetsMasterdataService(
     getUserContactCardFromId,
     saveMasterdataChanges,
     isUserRegistered,
+    isActive,
     getAllActiveUsers,
     saveSlackId,
     linkSlackIdByEmail,

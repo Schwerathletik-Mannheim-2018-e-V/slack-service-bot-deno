@@ -1,7 +1,11 @@
 import { ShowWorkHoursFunction } from "./definition.ts";
 import { SlackFunction } from "deno-slack-sdk/mod.ts";
 import { getMasterdataService } from "../../../shared/masterdata/service.ts";
-import { assertOk, errorMessage } from "../../../shared/util.ts";
+import {
+  assertOk,
+  currentYearInBerlin,
+  errorMessage,
+} from "../../../shared/util.ts";
 import {
   createWorkHoursSheet,
   FIRST_YEAR,
@@ -19,7 +23,7 @@ export function wantsDetails(details?: string): boolean {
 export default SlackFunction(
   ShowWorkHoursFunction,
   async ({ inputs, client, env }) => {
-    const currentYear = new Date().getFullYear();
+    const currentYear = currentYearInBerlin();
     const year = inputs.year || currentYear;
     const details = wantsDetails(inputs.details);
 

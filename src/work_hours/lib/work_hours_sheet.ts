@@ -3,6 +3,7 @@ import {
   convertNumberToColumn,
   SheetsClient,
 } from "../../shared/google_sheets.ts";
+import { currentYearInBerlin, errorMessage } from "../../shared/util.ts";
 
 /**
  * Work hours live in the masterdata spreadsheet, one pair of sheets per
@@ -161,10 +162,20 @@ export function createWorkHoursSheet(
 
       await sheets.renameSheet(spreadsheetId, copyId, sheetTitle(base, year));
     } catch (error) {
-      await sheets.deleteSheet(spreadsheetId, copyId);
+      // neither cleanup nor lookup may hide the actual error
+      try {
+        await sheets.deleteSheet(spreadsheetId, copyId);
+      } catch (cleanupError) {
+        console.error(
+          `"${tempTitle}" bitte von Hand löschen: ${
+            errorMessage(cleanupError)
+          }`,
+        );
+      }
 
       // another run was faster - its copy is just as good
-      if ((await existingTitles()).has(sheetTitle(base, year))) return;
+      const currentTitles = await existingTitles().catch(() => undefined);
+      if (currentTitles?.has(sheetTitle(base, year))) return;
       throw error;
     }
   }
@@ -266,7 +277,7 @@ export function createWorkHoursSheet(
     year: number,
     withEntries: boolean,
   ): Promise<WorkHoursSummary> {
-    if (year === now().getFullYear()) {
+    if (year === currentYearInBerlin(now())) {
       await ensureYearSheets(year);
     } else if (
       !(await existingTitles()).has(sheetTitle(summarySheetBase, year))

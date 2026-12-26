@@ -17,16 +17,21 @@ export default SlackFunction(
     try {
       let member = await masterdata.getUserFromId({ slackId: inputs.user });
 
-      if (!member) {
-        const email = (await client.users.info({ user: inputs.user })).user
-          ?.profile?.email as string | undefined;
+      // a member who left may have joined again with a new, unlinked row
+      if (!member || !masterdata.isActive(member)) {
+        const userInfo = assertOk(
+          await client.users.info({ user: inputs.user }),
+          "VerifyMemberFunction - Error fetching user info",
+        );
+        const email = userInfo.user?.profile?.email as string | undefined;
 
-        member = email
+        const linked = email
           ? await masterdata.linkSlackIdByEmail(email, inputs.user)
           : undefined;
 
-        if (member) {
-          await notifyAdmins(client, inputs.adminChannel, inputs.user, member);
+        if (linked) {
+          member = linked;
+          await notifyAdmins(client, inputs.adminChannel, inputs.user, linked);
         }
       }
 

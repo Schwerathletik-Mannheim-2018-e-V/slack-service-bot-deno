@@ -325,8 +325,8 @@ Mitglieder erfassen Arbeitseinsätze, der Vorstand gibt sie frei, danach werden 
 
 Beide Workflows nutzen den Schritt **Mitglied prüfen**. Er stellt sicher, dass die Person mit den Stammdaten verknüpft ist:
 
-- Ist ihre Slack-ID in den Stammdaten, läuft der Workflow weiter.
-- Sonst sucht der Schritt ihre Slack-E-Mail in den Stammdaten. Hat das passende Mitglied noch keine Slack-ID und ist nicht ausgetreten, wird es verknüpft und im *Admin Channel* erscheint "Neuer User automatisch registriert: …".
+- Ist ihre Slack-ID in den Stammdaten, läuft der Workflow weiter, auch bei Ausgetretenen.
+- Sonst sucht der Schritt ihre Slack-E-Mail in den Stammdaten. Das passiert auch, wenn jemand ausgetreten und mit einer neuen Zeile wieder eingetreten ist. Hat das passende Mitglied noch keine Slack-ID, ist nicht ausgetreten und teilt sich die E-Mail mit keinem anderen aktiven Mitglied, wird es verknüpft und im *Admin Channel* erscheint "Neuer User automatisch registriert: …".
 - Klappt beides nicht, bekommt die Person eine DM, sich beim Vorstand zu melden, und der Workflow bricht ab. Der Vorstand trägt die Slack-ID dann von Hand in "Allg Daten" ein.
 
 Normalerweise erledigt das schon die automatische Registrierung beim Beitritt im Legacy-Bot. Der Schritt ist die Absicherung, falls das nicht geklappt hat. Ausgaben: *Mitglieds-ID*, *Vorname*, *Nachname*.

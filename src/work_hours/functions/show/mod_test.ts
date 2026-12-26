@@ -1,4 +1,5 @@
 import { assertEquals } from "@std/assert";
+import { FakeTime } from "@std/testing/time";
 import { SlackFunctionTester } from "deno-slack-sdk/mod.ts";
 import { stubFetch } from "../../../shared/testing/fetch_stub.ts";
 import { createTestGoogleServiceAccountEnv } from "../../../shared/testing/test_google_key.ts";
@@ -85,6 +86,37 @@ Deno.test("an invalid year is explained to the member and fails the step", async
       false,
     );
   } finally {
+    stub.restore();
+  }
+});
+
+Deno.test("the default year is the German one, also while it's still last year in UTC", async () => {
+  const env = await testEnv();
+  const stub = stubFetch({
+    responses: {
+      ...sheetResponses(),
+      "fields=": {
+        sheets: [
+          { properties: { sheetId: 1, title: "Arbeitseinsätze 2027" } },
+          { properties: { sheetId: 2, title: "Summe Stunden 2027" } },
+        ],
+      },
+      "Summe%20Stunden%202027": {
+        values: [["ID"], ["7", "Max Mustermann", "10", "0", "10"]],
+      },
+    },
+  });
+  // 01.01.2027, 00:30 in Berlin
+  const time = new FakeTime("2026-12-31T23:30:00Z");
+
+  try {
+    const result = await handler(
+      createContext({ inputs: { user: "U_MEMBER" }, env }),
+    );
+
+    assertEquals(result.outputs, { workedHours: 0, remainingHours: 10 });
+  } finally {
+    time.restore();
     stub.restore();
   }
 });

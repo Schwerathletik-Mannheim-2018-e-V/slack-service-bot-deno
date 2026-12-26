@@ -1,24 +1,12 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertThrows } from "@std/assert";
+import { FakeTime } from "@std/testing/time";
 import { stubFetch } from "../testing/fetch_stub.ts";
 import { createTestGoogleServiceAccountEnv } from "../testing/test_google_key.ts";
 import {
   createGoogleSheetsMasterdataService,
-  formatGermanDate,
-  parseGermanDate,
 } from "./google_sheets_service.ts";
+import type { User } from "./types.ts";
 import { buildVCard } from "./util.ts";
-
-Deno.test("parseGermanDate reads a DD.MM.YYYY string into the matching Date", () => {
-  const date = parseGermanDate("28.07.2026");
-  assertEquals(date.getFullYear(), 2026);
-  assertEquals(date.getMonth(), 6); // 0-indexed: July
-  assertEquals(date.getDate(), 28);
-});
-
-Deno.test("formatGermanDate is the inverse of parseGermanDate for a fixed date", () => {
-  const formatted = formatGermanDate(new Date(2026, 6, 28, 12, 0, 0));
-  assertEquals(formatted, "28.07.2026");
-});
 
 Deno.test("getUserFromId reads a user by row index from the Allg Daten sheet", async () => {
   const env = await createTestGoogleServiceAccountEnv();
@@ -124,10 +112,10 @@ Deno.test("saveLeaveDate writes the leave date as a real date (RAW) for the reso
 });
 
 function memberRow(
-  fields: { email: string; slackId?: string; leaveDate?: string },
+  fields: { id?: number; email: string; slackId?: string; leaveDate?: string },
 ): string[] {
   const row = Array(16).fill("");
-  row[0] = "1";
+  row[0] = String(fields.id ?? 1);
   row[1] = "Max";
   row[2] = "Mustermann";
   row[4] = fields.leaveDate ?? "";
@@ -191,3 +179,117 @@ for (
     }
   });
 }
+
+/** A member who left and joined again has two rows, the old one comes first */
+function rejoinedRows(slackIds: { left?: string; active?: string }) {
+  const email = "max@example.com";
+  return {
+    values: [
+      ["header"],
+      memberRow({
+        id: 1,
+        email,
+        slackId: slackIds.left,
+        leaveDate: "31.12.2020",
+      }),
+      memberRow({ id: 2, email, slackId: slackIds.active }),
+    ],
+  };
+}
+
+Deno.test("a rejoined member is found by their active row", async () => {
+  const env = await createTestGoogleServiceAccountEnv();
+  const stub = stubFetch({
+    responses: {
+      "oauth2.googleapis.com/token": { access_token: "t" },
+      "sheets.googleapis.com": rejoinedRows({ left: "U1", active: "U1" }),
+    },
+  });
+
+  try {
+    const service = createGoogleSheetsMasterdataService(env, "SHEET_ID");
+    const ids = { slackId: "U1" };
+
+    assertEquals((await service.getUserFromId(ids))?.id, 2);
+    assertEquals((await service.getUserContactCardFromId(ids))?.id, 2);
+    assertEquals((await service.getUserFromEmail("max@example.com"))?.id, 2);
+  } finally {
+    stub.restore();
+  }
+});
+
+Deno.test("linkSlackIdByEmail skips the old row of a rejoined member", async () => {
+  const env = await createTestGoogleServiceAccountEnv();
+  const stub = stubFetch({
+    responses: {
+      "oauth2.googleapis.com/token": { access_token: "t" },
+      "sheets.googleapis.com": rejoinedRows({}),
+    },
+  });
+
+  try {
+    const service = createGoogleSheetsMasterdataService(env, "SHEET_ID");
+    const user = await service.linkSlackIdByEmail("max@example.com", "U1");
+
+    assertEquals(user?.id, 2);
+    const updateCall = stub.calls.find((call) => call.method === "PUT");
+    assertEquals(updateCall?.url.includes("P3"), true);
+  } finally {
+    stub.restore();
+  }
+});
+
+Deno.test("linkSlackIdByEmail links nobody if active members share the email", async () => {
+  const env = await createTestGoogleServiceAccountEnv();
+  const email = "family@example.com";
+  const stub = stubFetch({
+    responses: {
+      "oauth2.googleapis.com/token": { access_token: "t" },
+      "sheets.googleapis.com": {
+        values: [
+          ["header"],
+          memberRow({ id: 1, email }),
+          memberRow({ id: 2, email }),
+        ],
+      },
+    },
+  });
+
+  try {
+    const service = createGoogleSheetsMasterdataService(env, "SHEET_ID");
+
+    assertEquals(await service.linkSlackIdByEmail(email, "U1"), undefined);
+    assertEquals(stub.calls.some((call) => call.method === "PUT"), false);
+  } finally {
+    stub.restore();
+  }
+});
+
+function isActive(leaveDate: string): boolean {
+  const user = { firstname: "Max", lastname: "Mustermann", leaveDate } as User;
+  return createGoogleSheetsMasterdataService({}, "SHEET_ID").isActive(user);
+}
+
+Deno.test("isActive counts the last day as active, in German time", () => {
+  // 01.01.2027, 00:30 in Berlin
+  const time = new FakeTime("2026-12-31T23:30:00Z");
+
+  try {
+    assertEquals(isActive(""), true);
+    assertEquals(isActive("31.12.2026"), false);
+    assertEquals(isActive("01.01.2027"), true);
+    assertEquals(isActive("1.1.2027"), true);
+    assertEquals(isActive("2027-01-02"), true);
+  } finally {
+    time.restore();
+  }
+});
+
+Deno.test("isActive names the member whose leave date is unreadable", () => {
+  // a date cell without date format shows its serial number
+  for (const leaveDate of ["72686", "31.12.99"]) {
+    const error = assertThrows(() => isActive(leaveDate), Error);
+    assertEquals(error.message.includes(leaveDate), true);
+    assertEquals(error.message.includes("Max Mustermann"), true);
+  }
+});

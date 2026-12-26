@@ -13,7 +13,7 @@ Der Bot schreibt alle Werte mit `RAW`, Sheets interpretiert also nichts. Welcher
 | **Zahl** | Format → Zahl → Zahl | Stunden, IDs |
 | **Automatisch** | – | Alles andere (Namen, E-Mail, IBAN, …) |
 
-Das Format einer **ganzen Spalte** setzen (Klick auf den Spaltenbuchstaben), damit auch neue Zeilen es haben. Eine Formel schreibt der Bot nur, wenn der Code das ausdrücklich vorsieht, Eingaben von Mitgliedern landen immer als Text im Sheet.
+Das Format einer **ganzen Spalte** setzen (Klick auf den Spaltenbuchstaben), damit auch neue Zeilen es haben. Formeln schreibt der Bot nie, Eingaben von Mitgliedern landen immer als Text im Sheet.
 
 ## Allg Daten {#allg-daten}
 

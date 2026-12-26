@@ -387,3 +387,119 @@ Deno.test("if another run created the year meanwhile, the own copy is deleted", 
     stub.restore();
   }
 });
+
+Deno.test("getSummary creates the German current year, also while it's still last year in UTC", async () => {
+  const stub = stubFetch({
+    responses: {
+      "oauth2.googleapis.com/token": { access_token: "t" },
+      "fields=": sheetList("Arbeitseinsätze 2028", "Summe Stunden 2028"),
+      ":batchUpdate": {
+        replies: [{ duplicateSheet: { properties: { sheetId: 99 } } }],
+      },
+      ":clear": {},
+      "!1%3A1": { values: [["ID", "Jahr", "2028"]] },
+      "valueInputOption": {},
+      "Summe%20Stunden%202029": {
+        values: [["ID"], ["7", "Max Mustermann", "10", "0", "10"]],
+      },
+    },
+  });
+
+  try {
+    const sheet = createWorkHoursSheet(await testEnv(), {
+      // 01.01.2029, 00:30 in Berlin
+      now: () => new Date("2028-12-31T23:30:00Z"),
+    });
+    const result = await sheet.getSummary(member, 2029, false);
+
+    assertEquals(result.remainingHours, 10);
+  } finally {
+    stub.restore();
+  }
+});
+
+for (
+  const [name, titlesAfterFailure] of [
+    ["works", sheetList("Arbeitseinsätze 2028", "Summe Stunden 2028")],
+    ["fails too", { __status: 500, body: { error: { message: "titles" } } }],
+  ] as const
+) {
+  Deno.test(`a failed cleanup keeps the real error if the following lookup ${name}`, async () => {
+    const stub = stubFetch({
+      responses: {
+        "oauth2.googleapis.com/token": { access_token: "t" },
+        "fields=": [
+          sheetList("Arbeitseinsätze 2028", "Summe Stunden 2028"),
+          titlesAfterFailure,
+        ],
+        ":batchUpdate": [
+          { replies: [{ duplicateSheet: { properties: { sheetId: 99 } } }] },
+          { __status: 500, body: { error: { message: "delete failed" } } },
+        ],
+        ":clear": { __status: 500, body: { error: { message: "real error" } } },
+      },
+    });
+    const logged: string[] = [];
+    const originalError = console.error;
+    console.error = (message: string) => logged.push(message);
+
+    try {
+      const sheet = createWorkHoursSheet(await testEnv());
+      await assertRejects(
+        () =>
+          sheet.saveEntry(member, {
+            date: new Date(2029, 0, 2),
+            hours: 1,
+            description: "Hallenputz",
+          }),
+        Error,
+        "real error",
+      );
+
+      // the log names the leftover sheet, so it can be deleted by hand
+      assertEquals(logged.length, 1);
+      assertEquals(
+        logged[0].includes("Arbeitseinsätze 2029 (wird angelegt"),
+        true,
+      );
+    } finally {
+      console.error = originalError;
+      stub.restore();
+    }
+  });
+}
+
+Deno.test("a failed cleanup doesn't matter if another run created the year", async () => {
+  const stub = stubFetch({
+    responses: {
+      "oauth2.googleapis.com/token": { access_token: "t" },
+      "fields=": [
+        sheetList("Arbeitseinsätze 2028", "Summe Stunden 2028"),
+        sheetList("Arbeitseinsätze 2029", "Summe Stunden 2029"),
+      ],
+      ":batchUpdate": [
+        { replies: [{ duplicateSheet: { properties: { sheetId: 99 } } }] },
+        { __status: 400, body: { error: { message: "already exists" } } },
+        { __status: 500, body: { error: { message: "delete failed" } } },
+      ],
+      ":clear": {},
+      ":append": {},
+    },
+  });
+  const originalError = console.error;
+  console.error = () => {};
+
+  try {
+    const sheet = createWorkHoursSheet(await testEnv());
+    await sheet.saveEntry(member, {
+      date: new Date(2029, 0, 2),
+      hours: 1,
+      description: "Hallenputz",
+    });
+
+    assertEquals(stub.calls.some((call) => call.url.includes(":append")), true);
+  } finally {
+    console.error = originalError;
+    stub.restore();
+  }
+});
