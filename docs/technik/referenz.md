@@ -126,13 +126,47 @@ Keine Umgebungsvariablen. Bot-Scopes: `chat:write`.
 
 Quellcode: `src/masterdata/`, Zugriff auf die Stammdaten über `src/shared/masterdata/`. Die Stammdaten liegen in einem Google Sheet mit den Tabellenblättern **Allg Daten** (Mitgliedsdaten, eine Zeile pro Mitglied, inkl. Slack-ID) und **SEPA Daten** (Bankdaten, Zeilen parallel zu "Allg Daten"). Das Backend ist hinter dem Interface `MasterdataService` gekapselt; ein Wechsel weg von Google Sheets betrifft nur `src/shared/masterdata/service.ts`.
 
+Hat ein Mitglied nach einem Wiedereintritt mehrere Zeilen mit derselben Slack-ID, verwenden alle Schritte die aktive Zeile (ohne aktive die unterste).
+
 Umgebungsvariablen für alle Schritte: `GOOGLE_SERVICE_ACC_EMAIL`, `GOOGLE_SERVICE_ACC_PRIVATE_KEY`, `SPREADSHEET_ID_MASTERDATA`. Der Service Account braucht Bearbeitungsrechte auf das Sheet.
+
+**Schreiben ins Sheet** (`src/shared/google_sheets.ts`): Werte werden mit `RAW` geschrieben, Sheets interpretiert also nichts. Eine Eingabe wie `=IMPORTRANGE(…)` landet als Text in der Zelle, `+49…` und `0621…` bleiben unverändert, ein `'` zum Escapen ist nicht nötig. Welcher Typ in der Zelle landet, bestimmt der Code: Spalten und Formate aller Tabellenblätter: [Aufbau der Google Sheets](./sheets).
+
+- Text → Text, auch PLZ, Hausnummer und Telefonnummer
+- Zahl → Zahl, z. B. Stunden
+- Datum → echtes Datum (Seriennummer). Datumsangaben werden vorher geprüft (`TT.MM.JJJJ` oder `JJJJ-MM-TT`), ein ungültiges Datum bricht den Schritt ab, bevor etwas geschrieben wird. Die Zielspalten müssen als Datum `TT.MM.JJJJ` formatiert sein, sonst zeigt die Zelle die Seriennummer an, und die Schritte lesen Datumsangaben in diesem Format zurück.
+
+### Mitglied prüfen
+
+`callback_id`: `masterdata_verify_member`
+
+Gedacht als erster Schritt in Workflows, die ein registriertes Mitglied brauchen (z. B. Arbeitsstunden). Sucht das Mitglied über die Slack-ID in "Allg Daten":
+
+1. Gefunden und nicht ausgetreten: Ausgaben setzen, fertig.
+2. Nicht gefunden oder ausgetreten (evtl. mit neuer Zeile wieder eingetreten): E-Mail aus dem Slack-Profil (`users.info`) holen und in "Allg Daten" suchen, ohne Groß-/Kleinschreibung und Leerzeichen am Rand. Verknüpft wird nur, wenn das Mitglied **noch keine Slack-ID** hat und **nicht ausgetreten** ist (kein Austrittsdatum oder eins ab heute). Ist das Austrittsdatum nicht lesbar (z. B. eine Zahl, weil der Spalte das Datumsformat fehlt), endet die Function mit einem Fehler, der das Mitglied nennt. Haben mehrere aktive Mitglieder dieselbe E-Mail, wird niemand verknüpft. Bei einem Treffer wird die Slack-ID gespeichert und `adminChannel` bekommt "Neuer User automatisch registriert: …". Schlägt diese Meldung fehl (z. B. privater Channel ohne Bot), läuft der Workflow trotzdem weiter.
+3. Nichts verknüpft, aber in Schritt 1 ein ausgetretenes Mitglied gefunden: Der Workflow läuft mit dessen Daten weiter, Ausgetretene werden nicht abgewiesen.
+4. Sonst: DM an den User, dass er sich zum Registrieren an den Vorstand wenden soll, und die Function endet mit Fehler.
+
+Das ist die Absicherung zur automatischen Registrierung bei `team_join` im Legacy-Bot, die weiterhin aktiv ist.
+
+| Eingabe | Typ | Beschreibung |
+| --- | --- | --- |
+| `user` **\*** | `slack#/types/user_id` | User, der geprüft wird, i. d. R. die Person, die den Workflow gestartet hat |
+| `adminChannel` **\*** | `slack#/types/channel_id` | Channel für die Meldung über eine automatische Registrierung |
+
+| Ausgabe | Typ | Beschreibung |
+| --- | --- | --- |
+| `memberId` | `number` | ID des Mitglieds (= Zeile in "Allg Daten" ohne Kopfzeile) |
+| `firstname` | `string` | Vorname laut Stammdaten |
+| `lastname` | `string` | Nachname laut Stammdaten |
+
+Bot-Scopes: `users:read`, `users:read.email`, `chat:write`.
 
 ### Austrittsdatum setzen
 
 `callback_id`: `masterdata_set_leave_date`
 
-Schreibt das Austrittsdatum (als `DD.MM.YYYY`) in die Zeile des Mitglieds in "Allg Daten".
+Schreibt das Austrittsdatum als Datum in die Zeile des Mitglieds in "Allg Daten".
 
 | Eingabe | Typ | Beschreibung |
 | --- | --- | --- |
@@ -171,7 +205,7 @@ Die Felder sind in `src/shared/masterdata/schema.ts` definiert und werden von be
 
 `callback_id`: `masterdata_apply_changes`
 
-Schreibt jedes nicht leere Feld in die Zeile des Mitglieds in "Allg Daten". `slackId` dient nur zum Finden der Zeile und wird nicht geschrieben. Eine Telefonnummer `+…` bekommt ein `'` davor, damit Sheets sie nicht als Formel liest. Ist das Mitglied nicht in den Stammdaten, endet die Function mit Fehler.
+Schreibt jedes nicht leere Feld in die Zeile des Mitglieds in "Allg Daten". `slackId` dient nur zum Finden der Zeile und wird nicht geschrieben. Alle Felder werden als Text geschrieben (siehe **Schreiben ins Sheet** oben). Ist das Mitglied nicht in den Stammdaten, endet die Function mit Fehler.
 
 | Eingabe | Typ | Beschreibung |
 | --- | --- | --- |
@@ -184,11 +218,11 @@ Keine Ausgaben.
 
 `callback_id`: `masterdata_save_new_member`
 
-Nachfolger des Schritts `saveNewMember` im Legacy-Bot, mit identischen Ein- und Ausgaben (Namen, Titel, Typen, Pflichtfelder). Alle Eingaben sind `string`, weil sie direkt aus Webhook-Variablen kommen, und werden unverändert übernommen. Auch die Datumsfelder werden nicht umgewandelt.
+Nachfolger des Schritts `saveNewMember` im Legacy-Bot, mit identischen Ein- und Ausgaben (Namen, Titel, Typen, Pflichtfelder). Alle Eingaben sind `string`, weil sie direkt aus Webhook-Variablen kommen. Die Datumsfelder (`joinedDate`, `birthday`, `signingDate`) werden als echtes Datum geschrieben und müssen `TT.MM.JJJJ` oder `JJJJ-MM-TT` sein, alles andere als Text.
 
 Ablauf:
 
-1. `saveNewMember`: Die neue Zeile ist die Anzahl belegter Zellen in der ID-Spalte von "Allg Daten" + 1. Alle Felder werden einzeln (`USER_ENTERED`) in "Allg Daten" bzw. "SEPA Daten" geschrieben. Telefonnummer ohne Leerzeichen und mit `'` vor `+`. Ist `accountOwner` gleich dem eigenen Namen, wird er geleert. Danach liest die Function die Formelfelder aus "SEPA Daten" zurück.
+1. `saveNewMember`: Die neue Zeile ist die Anzahl belegter Zellen in der ID-Spalte von "Allg Daten" + 1. Alle Felder werden einzeln in "Allg Daten" bzw. "SEPA Daten" geschrieben, erst nachdem alle Datumsfelder geprüft sind. Telefonnummer ohne Leerzeichen. Ist `accountOwner` gleich dem eigenen Namen, wird er geleert. Danach liest die Function die Formelfelder aus "SEPA Daten" zurück.
 2. Erst nach erfolgreichem Speichern: vCard (`Vorname Nachname.vcf`) per `files.getUploadURLExternal` → Upload → `files.completeUploadExternal` in `adminChannel`. Der Link entsteht über `files.info` (`shares.public` oder `shares.private`) und `chat.getPermalink`. Meldet Slack den Share noch nicht, bleibt der Link leer.
 3. Fehlen Mandatsreferenz oder Beträge, endet die Function mit Fehler. Das Mitglied ist dann bereits gespeichert.
 
@@ -280,6 +314,83 @@ Normalisiert und prüft IBAN (Format und Prüfziffer nach ISO 13616) und BIC und
 | --- | --- | --- |
 | `firstname` | `string` | Vorname laut Stammdaten |
 | `lastname` | `string` | Nachname laut Stammdaten |
+
+## Arbeitsstunden
+
+Quellcode: `src/work_hours/`, Zugriff auf das Sheet über `src/work_hours/lib/work_hours_sheet.ts`. Die Arbeitsstunden liegen im Stammdaten-Sheet (gleiche Umgebungsvariablen wie [Stammdaten](#stammdaten)), pro Jahr in zwei Tabellenblättern:
+
+| Tabellenblatt | Bis 2026 | Ab 2027 |
+| --- | --- | --- |
+| `Arbeitseinsätze <Jahr>` | Datum, Name, Tätigkeit, Stunden | Datum, **ID**, Name, Tätigkeit, Stunden |
+| `Summe Stunden <Jahr>` | Name, Zu leisten, Geleistet, Differenz, … | **ID**, Name, Zu leisten, Geleistet, Differenz, … |
+
+Bis 2026 werden die Zeilen eines Mitglieds über den Namen ("Vorname Nachname") gefunden, ab 2027 über die ID. Der Name in den 2027er-Blättern dient nur der Übersicht, eine Namensänderung verliert also keine Stunden mehr. In "Summe Stunden" wird die Zeile über die erste Spalte gesucht, nicht über ihre Position.
+
+**Neues Jahr:** Fehlen die Blätter eines Jahres, werden sie aus dem Vorjahr kopiert: in "Arbeitseinsätze" werden alle Zeilen unter der Kopfzeile geleert, in "Summe Stunden" wird das Jahr in die Zelle rechts neben "Jahr" (Zeile 1) geschrieben. Die Kopie bekommt erst ihren endgültigen Namen, wenn sie fertig ist. Legen zwei Läufe gleichzeitig dasselbe Jahr an, löscht der langsamere seine Kopie wieder. Ausnahme: **2027** wird nie kopiert, weil sich der Aufbau ändert. Die beiden 2027er-Blätter müssen von Hand angelegt werden, sonst schlagen Speichern und Anzeigen für 2027 fehl.
+
+Spalten und Formate beider Blätter: [Aufbau der Google Sheets](./sheets#arbeitseinsaetze).
+
+### Arbeitsstunden erfassen
+
+`callback_id`: `work_hours_record_popup`
+
+Öffnet ein Modal mit Tätigkeit (max. 200 Zeichen), Datum (vorbelegt mit heute, Europe/Berlin) und Stunden. Die Function bleibt offen (`completed: false`), bis das Modal abgeschickt wird. Beim Absenden wird im Modal geprüft:
+
+- Tätigkeit nicht leer
+- Datum nicht in der Zukunft und höchstens 3 Monate zurück (gleicher Tag drei Monate früher, bei kürzeren Monaten der Monatsletzte)
+- Stunden eine Zahl größer 0, `1,5` und `1.5` sind erlaubt
+
+Die Function speichert nichts, das übernehmen [Genehmigung einholen](#genehmigung-einholen) und [Arbeitsstunden speichern](#arbeitsstunden-speichern). Schließen des Modals beendet sie mit "Arbeitsstunden erfassen abgebrochen".
+
+| Eingabe | Typ | Beschreibung |
+| --- | --- | --- |
+| `interactivity` **\*** | `slack#/types/interactivity` | Interaktion, die den Workflow gestartet hat |
+
+| Ausgabe | Typ | Beschreibung |
+| --- | --- | --- |
+| `user` | `slack#/types/user_id` | Wer die Stunden erfasst hat |
+| `date` | `slack#/types/date` | Datum des Arbeitseinsatzes |
+| `hours` | `number` | Stunden |
+| `description` | `string` | Tätigkeit, ohne Leerzeichen am Rand |
+
+### Arbeitsstunden speichern
+
+`callback_id`: `work_hours_save`
+
+Hängt eine Zeile an `Arbeitseinsätze <Jahr des Datums>` an und legt die Blätter des Jahres bei Bedarf an (siehe oben). Datum als Datum, Stunden als Zahl, Tätigkeit als Text. Endet mit Fehler, wenn das Mitglied nicht registriert ist oder die Stunden nicht größer 0 sind.
+
+| Eingabe | Typ | Beschreibung |
+| --- | --- | --- |
+| `user` **\*** | `slack#/types/user_id` | Mitglied |
+| `date` **\*** | `slack#/types/date` | Datum des Arbeitseinsatzes |
+| `hours` **\*** | `number` | Stunden |
+| `description` **\*** | `string` | Tätigkeit |
+
+Keine Ausgaben.
+
+### Arbeitsstunden anzeigen
+
+`callback_id`: `work_hours_show`
+
+Schickt dem Mitglied eine DM: "Du hast &lt;Jahr&gt; bereits X Arbeitsstunden geleistet. Du musst noch Y Stunden leisten." Mit `details` folgen alle Einsätze des Jahres als Tabelle (Datum, Stunden, Tätigkeit). Eine Tabelle fasst höchstens 99 Einsätze, darüber steht ein Hinweis. Der Schritt verschickt die Nachricht selbst, weil sich ein Tabellen-Block nicht an "Nachricht senden" weitergeben lässt.
+
+- Erlaubt sind die Jahre 2022 bis zum aktuellen Jahr. Nur für das aktuelle Jahr werden fehlende Blätter angelegt (z. B. beim ersten Abruf im Januar), für frühere Jahre ohne Blätter gibt es eine Fehlermeldung.
+- Zeigt "Summe Stunden" bei Geleistet oder Differenz noch "Wird geladen...", liest der Schritt bis zu 5-mal im Abstand von 2 Sekunden neu und bricht dann mit "bitte in ein paar Minuten erneut versuchen" ab.
+- Eine negative Differenz wird als 0 offene Stunden angezeigt.
+- Bei jedem Fehler bekommt das Mitglied die Fehlermeldung als DM, und die Function endet mit Fehler.
+
+| Eingabe | Typ | Beschreibung |
+| --- | --- | --- |
+| `user` **\*** | `slack#/types/user_id` | Mitglied, bekommt die DM |
+| `year` | `number` | Jahr, leer = aktuelles Jahr |
+| `details` | `string` | Einsätze als Tabelle mitschicken. Gedacht für eine Checkbox aus einem Formular: angehakt kommt ihr Label an (z. B. "Details") und zeigt die Tabelle. Leer = nur die Summe |
+
+| Ausgabe | Typ | Beschreibung |
+| --- | --- | --- |
+| `workedHours` | `number` | Geleistete Stunden |
+| `remainingHours` | `number` | Offene Stunden, 0 wenn das Soll erfüllt ist |
+
+Bot-Scopes: `chat:write`.
 
 ## Google Drive
 

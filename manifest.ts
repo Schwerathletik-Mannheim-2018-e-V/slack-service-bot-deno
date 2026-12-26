@@ -13,6 +13,10 @@ import { ChangeMasterdataPopupFunction } from "./src/masterdata/functions/change
 import { ApplyMasterdataChangesFunction } from "./src/masterdata/functions/apply_masterdata_changes/definition.ts";
 import { SaveNewMemberFunction } from "./src/masterdata/functions/save_new_member/definition.ts";
 import { ApproverFunction } from "./src/shared/functions/approver/definition.ts";
+import { VerifyMemberFunction } from "./src/masterdata/functions/verify_member/definition.ts";
+import { RecordWorkHoursPopupFunction } from "./src/work_hours/functions/record_popup/definition.ts";
+import { SaveWorkHoursFunction } from "./src/work_hours/functions/save/definition.ts";
+import { ShowWorkHoursFunction } from "./src/work_hours/functions/show/definition.ts";
 import CoachingPresetsDatastore from "./src/signatures/datastores/coaching_presets.ts";
 
 /**
@@ -39,6 +43,10 @@ export default Manifest({
     ApplyMasterdataChangesFunction,
     SaveNewMemberFunction,
     ApproverFunction,
+    VerifyMemberFunction,
+    RecordWorkHoursPopupFunction,
+    SaveWorkHoursFunction,
+    ShowWorkHoursFunction,
   ],
   datastores: [CoachingPresetsDatastore],
   outgoingDomains: [
@@ -68,5 +76,8 @@ export default Manifest({
     "files:read",
     "files:write",
     "team:read",
+    // email lookup when linking a member in masterdata_verify_member
+    "users:read",
+    "users:read.email",
   ],
 });

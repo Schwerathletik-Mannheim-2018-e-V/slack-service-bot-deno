@@ -21,6 +21,18 @@ export function today(): string {
   }`;
 }
 
+/** YYYY-MM-DD in German local time, the format of Slack's date pickers */
+export function todayInBerlin(now = new Date()): string {
+  // en-CA formats dates as YYYY-MM-DD
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" })
+    .format(now);
+}
+
+/** The Slack runtime's clock is UTC, a year behind for an hour at New Year */
+export function currentYearInBerlin(now = new Date()): number {
+  return Number(todayInBerlin(now).slice(0, 4));
+}
+
 /** Unwraps a caught `unknown` into something printable */
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

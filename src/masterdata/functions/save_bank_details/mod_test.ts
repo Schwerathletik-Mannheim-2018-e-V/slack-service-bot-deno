@@ -64,7 +64,8 @@ Deno.test("writes the normalized bank details into the member's SEPA row", async
       "'SEPA Daten'!D6": "DE89370400440532013000",
       "'SEPA Daten'!E6": "COBADEFFXXX",
       "'SEPA Daten'!J6": "Erika Mustermann",
-      "'SEPA Daten'!I6": "28.10.2026",
+      // 28.10.2026 as Sheets date serial number
+      "'SEPA Daten'!I6": 46323,
     });
   } finally {
     stub.restore();

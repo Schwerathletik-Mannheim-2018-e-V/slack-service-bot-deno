@@ -78,6 +78,10 @@ export default defineConfig({
               link: "/anleitung/mitglieder#kontodaten-aendern",
             },
             {
+              text: "Arbeitsstunden",
+              link: "/anleitung/mitglieder#arbeitsstunden",
+            },
+            {
               text: "Coaching-Vertrag",
               link: "/anleitung/mitglieder#coaching-vertrag",
             },
@@ -118,6 +122,10 @@ export default defineConfig({
               link: "/anleitung/admins#kontodaten-aendern",
             },
             {
+              text: "Arbeitsstunden",
+              link: "/anleitung/admins#arbeitsstunden",
+            },
+            {
               text: "Neues Mitglied",
               link: "/anleitung/admins#neues-mitglied",
             },
@@ -142,6 +150,7 @@ export default defineConfig({
             { text: "Umgebungen & Secrets", link: "/technik/umgebungen" },
             { text: "Freigabe von Schritten", link: "/technik/freigaben" },
             { text: "Referenz Workflow-Schritte", link: "/technik/referenz" },
+            { text: "Aufbau der Google Sheets", link: "/technik/sheets" },
           ],
         },
       ],

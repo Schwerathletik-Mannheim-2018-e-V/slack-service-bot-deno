@@ -24,7 +24,7 @@ Branches: `main` = production. Docs on GitHub Pages are deployed from `main` and
 ## Architecture
 
 - **Only custom functions, no workflows in code.** Every function is a step used in Workflow Builder; workflows are maintained in Slack. [manifest.ts](manifest.ts) is the registry: a function not listed in `functions` is not deployed. Every external host must be in `outgoingDomains`, otherwise the runtime blocks the request.
-- **Layout:** `src/<domain>/functions/<name>/` with `definition.ts` (`DefineFunction`, `callback_id` = `<domain>_<name>`, input/output schema), `mod.ts` (handler), optional `blocks.ts`/`views.ts`/`constants.ts`, and `*_test.ts` next to the code. Domains: `expenses`, `google_drive`, `masterdata`, `signatures`, `utility`; `src/gym/` is an early, unregistered prototype.
+- **Layout:** `src/<domain>/functions/<name>/` with `definition.ts` (`DefineFunction`, `callback_id` = `<domain>_<name>`, input/output schema), `mod.ts` (handler), optional `blocks.ts`/`views.ts`/`constants.ts`, and `*_test.ts` next to the code. Domains: `expenses`, `google_drive`, `masterdata`, `signatures`, `utility`, `work_hours`; `src/gym/` is an early, unregistered prototype.
 - **Interactive functions** return `{ completed: false }` and finish later in `addBlockActionsHandler` / `addViewSubmissionHandler` / `addViewClosedHandler` via `functions.completeSuccess/completeError`. Closing a modal must end the function with an error so the workflow doesn't hang. Reference implementation: [src/shared/functions/approver/mod.ts](src/shared/functions/approver/mod.ts) (generic approve/reject step, reused by multiple flows).
 - **Workflow Builder quirks:** inputs it doesn't display (`message_ts`, `file_id`) are typed as plain `string`. Nested objects inside object parameters fail manifest validation, keep object schemas flat (see [src/shared/masterdata/schema.ts](src/shared/masterdata/schema.ts)).
 
@@ -34,6 +34,7 @@ Branches: `main` = production. Docs on GitHub Pages are deployed from `main` and
 | --- | --- |
 | Masterdata (member data in Google Sheets) | interface `MasterdataService` + types in [masterdata/types.ts](src/shared/masterdata/types.ts); backend wired up only in [masterdata/service.ts](src/shared/masterdata/service.ts) (`getMasterdataService(env)`); implementation [masterdata/google_sheets_service.ts](src/shared/masterdata/google_sheets_service.ts) (column mapping lives here) |
 | Google auth (JWT, scope-parametrized, no external package) | [google_service_account.ts](src/shared/google_service_account.ts) |
+| Google Sheets client. Writes are RAW, the JS type decides the cell type (string = text, number, `Date` = real date); formulas only via explicit `formula()`. Never write user input with `USER_ENTERED` | [google_sheets.ts](src/shared/google_sheets.ts) |
 | Join public channel on demand / DM requester for private ones | `withChannelAccess` in [channel_access.ts](src/shared/channel_access.ts) |
 | Small helpers (`assertOk`, `errorMessage`, date formatting, `EmailPattern`) | [util.ts](src/shared/util.ts) |
 
@@ -52,4 +53,5 @@ Do not read `.env` / `.env.production` (contain secrets). Required keys are main
 - [docs/technik/referenz.md](docs/technik/referenz.md): every function with `callback_id`, inputs/outputs, env vars. Read this first to understand a function without opening its code.
 - [docs/technik/freigaben.md](docs/technik/freigaben.md): who may use which step (`slack function access`); add new functions to the table.
 - [docs/technik/umgebungen.md](docs/technik/umgebungen.md): env/secret handling in detail.
+- [docs/technik/sheets.md](docs/technik/sheets.md): columns and required cell formats of every Google Sheet the bot reads/writes; update when column mappings change.
 - `docs/anleitung/`: end-user guides for members and admins.

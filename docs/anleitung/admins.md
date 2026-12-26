@@ -14,6 +14,7 @@ Wie Mitglieder die Workflows benutzen, steht in der [Anleitung für Mitglieder](
 | [Genehmigung einholen](#genehmigung) | alle Mitglieder | Allgemeiner Schritt zum Freigeben oder Ablehnen, für beliebige Workflows |
 | [Stammdaten ändern](#stammdaten-aendern) | alle Mitglieder | Eigene Mitgliedsdaten ändern, genehmigen und speichern |
 | [Kontodaten ändern](#kontodaten-aendern) | alle Mitglieder | Neues SEPA-Mandat unterschreiben, genehmigen und speichern |
+| [Arbeitsstunden](#arbeitsstunden) | alle Mitglieder | Arbeitsstunden erfassen, genehmigen, speichern und anzeigen |
 | [Neues Mitglied](#neues-mitglied) | Vorstand | Aufnahmeantrag in die Mitgliedsdaten übernehmen |
 | [Austritt einplanen](#austritt) | Vorstand | Austrittsdatum nach einer Kündigung in den Mitgliedsdaten setzen |
 | [Google Drive Ablage](#google-drive) | nur Admins | Schritt zum Hochladen von Dateien in Google Drive Ordner |
@@ -33,6 +34,8 @@ Ein Schritt des Bots taucht im Workflow Builder nur bei den Personen auf, für d
 | Kontodaten-Änderung anfragen, Kontodaten-Formular senden, Kontodaten speichern | App-Inhaber:innen |
 | Neues Mitglied speichern | App-Inhaber:innen |
 | Austrittsdatum setzen | App-Inhaber:innen |
+| Mitglied prüfen | App-Inhaber:innen |
+| Arbeitsstunden erfassen, Arbeitsstunden speichern, Arbeitsstunden anzeigen | App-Inhaber:innen |
 | Datei zu Google Drive hochladen | App-Inhaber:innen |
 
 Wer einen Workflow **startet**, braucht keine Freigabe - die gilt nur für das **Bauen** von Workflows. Wie Freigaben geändert werden, steht in der Technischen Doku unter [Freigabe von Schritten](../technik/freigaben).
@@ -314,6 +317,66 @@ Wird gestartet, sobald das Mitglied das Formular in DocuSeal unterschrieben hat:
 
 **Kontodaten speichern** prüft IBAN (inkl. Prüfziffer) und BIC und bricht bei Tippfehlern mit einer Fehlermeldung ab, statt falsche Daten zu speichern.
 
+## Arbeitsstunden {#arbeitsstunden}
+
+Mitglieder erfassen Arbeitseinsätze, der Vorstand gibt sie frei, danach werden sie im Stammdaten-Sheet gespeichert. Ein zweiter Workflow zeigt den Mitgliedern ihre Stunden an ([Ablauf aus Sicht der Mitglieder](./mitglieder#arbeitsstunden)).
+
+### Mitglied prüfen {#mitglied-pruefen}
+
+Beide Workflows nutzen den Schritt **Mitglied prüfen**. Er stellt sicher, dass die Person mit den Stammdaten verknüpft ist:
+
+- Ist ihre Slack-ID in den Stammdaten, läuft der Workflow weiter, auch bei Ausgetretenen.
+- Sonst sucht der Schritt ihre Slack-E-Mail in den Stammdaten. Das passiert auch, wenn jemand ausgetreten und mit einer neuen Zeile wieder eingetreten ist. Hat das passende Mitglied noch keine Slack-ID, ist nicht ausgetreten und teilt sich die E-Mail mit keinem anderen aktiven Mitglied, wird es verknüpft und im *Admin Channel* erscheint "Neuer User automatisch registriert: …".
+- Klappt beides nicht, bekommt die Person eine DM, sich beim Vorstand zu melden, und der Workflow bricht ab. Der Vorstand trägt die Slack-ID dann von Hand in "Allg Daten" ein.
+
+Normalerweise erledigt das schon die automatische Registrierung beim Beitritt im Legacy-Bot. Der Schritt ist die Absicherung, falls das nicht geklappt hat. Ausgaben: *Mitglieds-ID*, *Vorname*, *Nachname*.
+
+### Workflow Arbeitsstunden erfassen {#arbeitsstunden-erfassen-aufbau}
+
+| # | Schritt | Einstellungen |
+| --- | --- | --- |
+| – | **Start** | per Link in Slack |
+| 1 | **Arbeitsstunden erfassen** | *Interaktivität*: die Interaktion, die den Workflow gestartet hat |
+| 2 | **Mitglied prüfen** | *User*: Variable *Mitglied* aus Schritt 1; *Admin Channel*: Vorstands-Channel |
+| 3 | **Datum formatieren** | *Datum*: Variable *Datum* aus Schritt 1; *Format*: `DD.MM.YYYY` |
+| 4 | **Nachricht an eine Person senden** | an die Person, die den Workflow gestartet hat: Tätigkeit und Stunden aus Schritt 1 sowie *Formatiertes Datum* aus Schritt 3 wurden zur Freigabe weitergeleitet |
+| 5 | **[Genehmigung einholen](#genehmigung)** | *Freigabe-Channel*: Vorstands-Channel; *Text*: z. B. "*Mitglied* möchte folgenden Arbeitseinsatz erfassen: *Tätigkeit*: *Stunden* Stunden am *Formatiertes Datum*" mit den Variablen aus Schritt 1 und 3; *Anfragende Person*: die Person, die den Workflow gestartet hat |
+| 6 | **Arbeitsstunden speichern** | *Mitglied*, *Datum*, *Stunden*, *Tätigkeit*: die gleichnamigen Variablen aus Schritt 1 (das unformatierte *Datum*, damit im Sheet ein echtes Datum landet) |
+| 7 | **Nachricht an eine Person senden** | an die Person, die den Workflow gestartet hat: Einsatz wurde genehmigt und gespeichert |
+
+Das Popup muss **der erste Schritt** sein: Die Interaktion vom Start ist nur wenige Sekunden gültig, und **Mitglied prüfen** liest vorher das Sheet. Eine nicht registrierte Person füllt das Popup deshalb aus und bekommt erst danach den Hinweis.
+
+### Workflow Arbeitsstunden anzeigen {#arbeitsstunden-anzeigen-aufbau}
+
+| # | Schritt | Einstellungen |
+| --- | --- | --- |
+| – | **Start** | per Link in Slack |
+| 1 | **Formular** | *Jahr* als Zahl oder Auswahl (2022 bis heute, leer = aktuelles Jahr); *Details* als Frage vom Typ **Checkboxes** mit einer einzigen Option, z. B. "Details" (das Label ist egal, angehakt = Tabelle mitschicken) |
+| 2 | **Mitglied prüfen** | *User*: die Person, die den Workflow gestartet hat; *Admin Channel*: Vorstands-Channel |
+| 3 | **Arbeitsstunden anzeigen** | *Mitglied*: die Person, die den Workflow gestartet hat; *Jahr* und *Details* aus Schritt 1 |
+
+Auch hier muss das Formular **der erste Schritt** sein, sonst ist die Interaktion vom Start abgelaufen, bevor es sich öffnen kann.
+
+Die Nachricht mit den Stunden schickt **Arbeitsstunden anzeigen** selbst, ein eigener Nachrichten-Schritt ist nicht nötig. Die Ausgaben *Geleistete Stunden* und *Offene Stunden* können trotzdem weiterverwendet werden.
+
+### Tabellen im Sheet {#arbeitsstunden-sheet}
+
+Die Stunden liegen im Stammdaten-Sheet in den Blättern **Arbeitseinsätze &lt;Jahr&gt;** und **Summe Stunden &lt;Jahr&gt;**. Fehlen sie für ein neues Jahr, kopiert der Bot sie beim ersten Speichern oder Anzeigen aus dem Vorjahr. Die Einsätze werden dabei geleert, und in "Summe Stunden" wird das neue Jahr neben die Zelle "Jahr" geschrieben.
+
+::: warning 2027 von Hand anlegen
+Ab 2027 werden Mitglieder über ihre **ID** statt über den Namen zugeordnet. Die beiden 2027er-Blätter kopiert der Bot deshalb nicht, sie müssen vor dem ersten Einsatz 2027 von Hand angelegt werden. Ab 2028 kopiert der Bot wieder selbst.
+:::
+
+Wie die Blätter aufgebaut sein müssen (Spalten, Zelle "Jahr", 2027er-Aufbau), steht unter [Aufbau der Google Sheets](../technik/sheets#arbeitseinsaetze).
+
+**Spaltenformate:** Damit alles richtig angezeigt wird, brauchen die Spalten im Stammdaten-Sheet feste Formate. Kurz:
+
+- alle Datumsspalten: Datum im Format `TT.MM.JJJJ`
+- Telefonnummer, PLZ, Hausnummer: **Nur Text**
+- Stunden und IDs: **Zahl**
+
+Die vollständige Liste pro Spalte steht unter [Formate](../technik/sheets#formate).
+
 ## Neues Mitglied {#neues-mitglied}
 
 Neue Mitglieder füllen den Aufnahmeantrag mit SEPA-Mandat im Signatur-Service **DocuSeal** aus. Ist er unterschrieben, ruft DocuSeal einen Webhook des Legacy-Bots (AWS Lambda) auf. Der liest die Formularwerte aus und startet diesen Workflow per **Webhook-Trigger**. Der Workflow führt den Vorstand durch Aufnahme, Speichern in den Stammdaten und Anlage der Lastschrift.
@@ -367,7 +430,7 @@ Ein- und Ausgaben sind genau wie beim gleichnamigen Schritt des Legacy-Bots. Bei
 
 | Eingabe | Wert |
 | --- | --- |
-| *Beitrittsdatum*, *Geburtstag*, *Datum der Unterschrift* | aus dem Webhook. Werden unverändert ins Sheet geschrieben |
+| *Beitrittsdatum*, *Geburtstag*, *Datum der Unterschrift* | aus dem Webhook, als `TT.MM.JJJJ` oder `JJJJ-MM-TT`. Werden als echtes Datum ins Sheet geschrieben, ein anderes Format bricht den Schritt ab, bevor etwas gespeichert ist |
 | *Vorname*, *Nachname*, *E-Mail*, *Telefonnummer* | aus dem Webhook |
 | *Straße*, *Hausnummer*, *Postleitzahl*, *Wohnort* | aus dem Webhook |
 | *Geschlecht*, *Art der Mitgliedschaft* | aus dem Webhook |

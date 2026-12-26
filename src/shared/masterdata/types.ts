@@ -125,6 +125,7 @@ export interface UserJoiningReturn {
  * file, without touching any callers.
  */
 export interface MasterdataService {
+  /** Members with several rows (left and rejoined) resolve to the active one */
   getUserFromId(ids: UserIds): Promise<User | undefined>;
   getUserFromEmail(email: string): Promise<User | undefined>;
   getUserContactCardFromId(
@@ -132,8 +133,17 @@ export interface MasterdataService {
   ): Promise<UserContactCard | undefined>;
   saveMasterdataChanges(maintObj: ApprovalObject): Promise<void>;
   isUserRegistered(ids: UserIds): Promise<boolean>;
+  /** No leave date, or one from today on; throws if it is unreadable */
+  isActive(user: User): boolean;
   getAllActiveUsers(): Promise<User[]>;
   saveSlackId(id: number, slackId: string): Promise<void>;
+  /**
+   * Links the Slack ID to the active member with this email (compared
+   * case-insensitively), but only if that member has no Slack ID yet and no
+   * other active member has the same email.
+   * Returns the linked member, undefined if nothing was linked.
+   */
+  linkSlackIdByEmail(email: string, slackId: string): Promise<User | undefined>;
   saveLeaveDate(ids: UserIds, leaveDate: string): Promise<void>;
   saveNewMember(details: UserJoiningDetails): Promise<UserJoiningReturn>;
   /** Returns the member the details were saved for */
